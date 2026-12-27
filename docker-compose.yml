@@ -1,13 +1,13 @@
 # Local development infrastructure only (NOT for production).
 # Credentials come from .env (copy .env.example); defaults below are dev-only.
-name: semiinsight
+name: smartfactory
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: semiinsight-postgres
+    container_name: smartfactory-postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-semiinsight}
+      POSTGRES_DB: ${POSTGRES_DB:-smartfactory}
       POSTGRES_USER: ${POSTGRES_USER:-semi}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-semi_dev_password}
     ports:
@@ -24,11 +24,11 @@ services:
 
   mongo:
     image: mongo:7
-    container_name: semiinsight-mongo
+    container_name: smartfactory-mongo
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-semi}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-semi_dev_password}
-      MONGO_INITDB_DATABASE: ${MONGO_DB:-semiinsight}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-smartfactory}
     ports:
       - "${MONGO_PORT:-27017}:27017"
     volumes:

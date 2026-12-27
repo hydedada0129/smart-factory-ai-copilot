@@ -1,4 +1,4 @@
-"""SemiInsight data-service: Python ETL (pandas) behind a small FastAPI app.
+"""Smart Factory AI Copilot data-service: Python ETL (pandas) behind a small FastAPI app.
 
 Internal service: only the Spring Boot backend calls it. It never touches a database;
 the backend passes in the product catalog and writes the cleaned result itself.
@@ -13,10 +13,10 @@ from pydantic import BaseModel, Field
 
 from .etl import ProductGrid, StructuralError, clean_csv
 
-SERVICE_NAME = "semiinsight-data-service"
+SERVICE_NAME = "smartfactory-data-service"
 VERSION = "0.3.0"
 
-app = FastAPI(title="SemiInsight Data Service", version=VERSION)
+app = FastAPI(title="Smart Factory AI Copilot Data Service", version=VERSION)
 
 
 class ProductGridIn(BaseModel):

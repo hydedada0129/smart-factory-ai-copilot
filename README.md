@@ -1,4 +1,4 @@
-# SemiInsight
+# Smart Factory AI Copilot
 
 半導體良率分析平台（Semiconductor Yield Analytics），一週面試作品。
 
@@ -176,7 +176,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 # 3) backend → http://localhost:8080
 cd backend
 mvn test                                   # 單元 + web 層測試（不需資料庫，整合測試自動略過）
-SEMIINSIGHT_DB_TESTS=true mvn test         # 加上整合測試（需要「剛 seed 完」的資料庫）
+SMARTFACTORY_DB_TESTS=true mvn test         # 加上整合測試（需要「剛 seed 完」的資料庫）
 mvn spring-boot:run
 
 # 4) 端對端檢查（需要剛 seed 完的資料庫 + data-service + backend）
@@ -218,7 +218,7 @@ npm run dev
 ├── backend/                       Spring Boot 3.5 (Java 21, Maven)
 │   ├── pom.xml                    web、jdbc、PostgreSQL driver、MongoDB、test
 │   ├── src/main/resources/application.yml   datasource、MongoDB、上傳上限 5 MB、data-service URL 與 timeout
-│   └── src/main/java/com/semiinsight/
+│   └── src/main/java/com/smartfactory/
 │       ├── health/                GET /api/health
 │       ├── common/error/          ApiException、統一錯誤格式 ErrorResponse（匯入失敗時附 importJob）、GlobalExceptionHandler
 │       ├── lot/                   GET /api/lots（Controller / Service / Repository）
@@ -234,7 +234,7 @@ npm run dev
 │           ├── EtlResult.java            data-service 回應的型別
 │           ├── ImportStatus.java         PROCESSING / COMPLETED / COMPLETED_WITH_REJECTIONS / FAILED
 │           └── ImportFailedException.java 匯入失敗的例外，帶著 job 讓錯誤回應也有 job id 與狀態
-│   └── src/test/java/com/semiinsight/
+│   └── src/test/java/com/smartfactory/
 │       ├── dashboard/             Day 2 測試（service、controller、seed 整合）
 │       └── imports/
 │           ├── ImportServiceTest.java       流程與每種失敗（mock 依賴）：結構錯誤、502、409、unique 衝突、全部拒絕、DB 失敗、Mongo 失敗、非 UTF-8

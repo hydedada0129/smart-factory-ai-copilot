@@ -1,4 +1,4 @@
-# SemiInsight API contract
+# Smart Factory AI Copilot API contract
 
 > 版本：v0.3（Day 3）。本檔是 API contract 的唯一來源，README 只放摘要並連到這裡。
 > 每個 endpoint 都標了狀態：✅ 已實作並驗證　⬜ 草案，尚未實作
@@ -42,7 +42,7 @@
 ## ✅ `GET /api/health`
 
 ```json
-{ "status": "UP", "service": "semiinsight-backend", "version": "0.2.0", "time": "2026-12-15T10:00:00Z" }
+{ "status": "UP", "service": "smartfactory-backend", "version": "0.2.0", "time": "2026-12-15T10:00:00Z" }
 ```
 
 ## ✅ `GET /api/lots`

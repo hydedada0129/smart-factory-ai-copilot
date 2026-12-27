@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate deterministic, fully synthetic seed data for SemiInsight.
+"""Generate deterministic, fully synthetic seed data for Smart Factory AI Copilot.
 
 All data here is simulated (fixed random seed) — no real semiconductor or
 personal data. Re-running produces byte-identical output.
