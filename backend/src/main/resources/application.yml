@@ -1,0 +1,37 @@
+server:
+  port: ${BACKEND_PORT:8080}
+  tomcat:
+    # Let Tomcat read past the multipart limit so oversized uploads get a 413 JSON body
+    # instead of a dropped connection.
+    max-swallow-size: 20MB
+
+spring:
+  application:
+    name: semiinsight-backend
+  # Local development defaults, same values as .env.example. Override via environment variables.
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:semiinsight}
+    username: ${POSTGRES_USER:semi}
+    password: ${POSTGRES_PASSWORD:semi_dev_password}
+    hikari:
+      maximum-pool-size: 5
+  data:
+    mongodb:
+      uri: mongodb://${MONGO_ROOT_USER:semi}:${MONGO_ROOT_PASSWORD:semi_dev_password}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:semiinsight}?authSource=admin
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  mvc:
+    problemdetails:
+      enabled: false           # we return our own ErrorResponse format (see GlobalExceptionHandler)
+
+semiinsight:
+  version: 0.3.0
+  # Internal Python ETL service. Only the backend calls it.
+  data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}
+  data-service-connect-timeout: 3s
+  data-service-read-timeout: 60s
