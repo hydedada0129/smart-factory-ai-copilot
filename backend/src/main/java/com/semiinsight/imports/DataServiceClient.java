@@ -1,6 +1,5 @@
 package com.semiinsight.imports;
 
-import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
 
@@ -12,8 +11,9 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** HTTP client for the internal Python data-service ({@code POST /etl/clean}). */
 @Component
@@ -100,7 +100,7 @@ public class DataServiceClient {
             if (node.hasNonNull("error") && node.hasNonNull("message")) {
                 return new StructuralCsvException(node.get("error").asText(), node.get("message").asText());
             }
-        } catch (IOException ignored) {
+        } catch (JacksonException ignored) {
             // fall through
         }
         return new DataServiceException("DATA_SERVICE_ERROR", "data-service rejected the request", null);

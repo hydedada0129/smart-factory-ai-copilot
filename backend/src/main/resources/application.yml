@@ -15,16 +15,12 @@ spring:
     password: ${POSTGRES_PASSWORD:semi_dev_password}
     hikari:
       maximum-pool-size: 5
-  data:
-    mongodb:
-      uri: mongodb://${MONGO_ROOT_USER:semi}:${MONGO_ROOT_PASSWORD:semi_dev_password}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:semiinsight}?authSource=admin
+  mongodb:
+    uri: mongodb://${MONGO_ROOT_USER:semi}:${MONGO_ROOT_PASSWORD:semi_dev_password}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:semiinsight}?authSource=admin
   servlet:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
-  jackson:
-    serialization:
-      write-dates-as-timestamps: false
   mvc:
     problemdetails:
       enabled: false           # we return our own ErrorResponse format (see GlobalExceptionHandler)
