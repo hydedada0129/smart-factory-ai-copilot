@@ -31,6 +31,17 @@ spring:
       enabled: false           # we return our own ErrorResponse format (see GlobalExceptionHandler)
 
 smartfactory:
+  auth:
+    jwt-secret: ${JWT_SECRET}             # at least 32 bytes
+    session-lifetime: 15m                 # renewed while the user is active
+    session-maximum: 8h                   # after this a new login is always needed
+  demo:
+    enabled: ${DEMO_MODE:false}
+    passwords:
+      admin: ${DEMO_ADMIN_PASSWORD:}
+      engineer: ${DEMO_ENGINEER_PASSWORD:}
+      engineer2: ${DEMO_ENGINEER2_PASSWORD:}
+      viewer: ${DEMO_VIEWER_PASSWORD:}
   version: 0.4.0
   # Internal Python ETL service. Only the backend calls it.
   data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}

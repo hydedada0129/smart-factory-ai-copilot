@@ -7,3 +7,6 @@ spring:
   data:
     mongodb:
       uri: mongodb://${APP_MONGO_USER:not-set}:${APP_MONGO_PASSWORD:not-set}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}
+smartfactory:
+  auth:
+    jwt-secret: ${JWT_SECRET:placeholder-for-tests-without-a-dot-env-file}

@@ -4,8 +4,10 @@ import java.time.LocalDate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -25,6 +27,13 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(RateLimitException.class)
+    ResponseEntity<ErrorResponse> handleRateLimit(RateLimitException e, HttpServletRequest req) {
+        return ResponseEntity.status(e.status())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()))
+                .body(new ErrorResponse(e.status().value(), e.code(), e.getMessage(), req.getRequestURI()));
+    }
+
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErrorResponse> handleApi(ApiException e, HttpServletRequest req) {
         return build(e.status(), e.code(), e.getMessage(), req);
@@ -38,6 +47,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
     ResponseEntity<ErrorResponse> handleMissingFile(Exception e, HttpServletRequest req) {
         return build(HttpStatus.BAD_REQUEST, "MISSING_FILE", "A CSV file is required in the multipart field 'file'", req);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException e, HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "INVALID_BODY", "The request body is not valid JSON for this endpoint", req);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)

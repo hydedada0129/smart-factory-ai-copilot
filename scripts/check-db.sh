@@ -24,7 +24,9 @@ equals "most alarms yesterday" CVD-02 "$(owner "
   SELECT e.equipment_code FROM alarms a JOIN equipment e ON e.id = a.equipment_id
   WHERE (a.raised_at AT TIME ZONE '$FACTORY_TIME_ZONE')::date = (now() AT TIME ZONE '$FACTORY_TIME_ZONE')::date - 1
   GROUP BY 1 ORDER BY count(*) DESC LIMIT 1")"
-equals "demo accounts with no usable password" 4 "$(owner "SELECT count(*) FROM users WHERE is_demo AND password_hash = 'DISABLED'")"
+equals "demo accounts" 4 "$(owner "SELECT count(*) FROM users WHERE is_demo")"
+equals "passwords that are neither unset nor BCrypt" 0 "$(owner "SELECT count(*) FROM users WHERE password_hash <> 'DISABLED' AND password_hash NOT LIKE '\$2a\$12\$%'")"
+equals "password hashes in the seed file" 0 "$(grep -c '\$2a\$' db/postgres/init/03-seed.sql)"
 equals "over-limit readings outside an alarm" 0 "$(owner "
   SELECT count(*) FROM measurements m JOIN equipment e ON e.id = m.equipment_id
   WHERE (m.temperature_c > e.temperature_max OR m.vibration_mm_s > e.vibration_max)

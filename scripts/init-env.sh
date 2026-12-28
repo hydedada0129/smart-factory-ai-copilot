@@ -7,7 +7,7 @@ if [ -e .env ]; then echo ".env already exists; leaving it unchanged"; exit 0; f
 
 umask 077
 while IFS= read -r line; do
-  if [[ "$line" =~ ^[A-Z_]+=$ ]]; then
+  if [[ "$line" =~ ^[A-Z0-9_]+=$ ]]; then
     # Hex only, so the value is safe in URLs, YAML and shells.
     line="$line$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   fi

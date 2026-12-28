@@ -6,8 +6,8 @@ A later phase adds questions in plain language, answered through safe read-only 
 All data is simulated. Built from [SemiInsight](https://github.com/hydedada0129/semi-insight)
 (Spring Boot, Python ETL, PostgreSQL, MongoDB, Vue 3).
 
-> **Work in progress.** The database is converted to the factory domain. Login, the new APIs, the import
-> flow and the screens are being rebuilt stage by stage, so the web page does not show data yet.
+> **Work in progress.** The database, login, roles and audit log work. The equipment APIs, the import flow
+> and the screens are being rebuilt stage by stage, so the web page does not show data yet.
 
 ## Run what works today
 
@@ -25,6 +25,16 @@ Backend tests, including those that need the databases:
 set -a; . ./.env; set +a
 cd backend && SMARTFACTORY_DB_TESTS=true mvn test
 ```
+
+Run the backend with the demo accounts `admin`, `engineer`, `engineer2` and `viewer` (passwords are in your `.env`):
+
+```bash
+set -a; . ./.env; set +a
+cd backend && DEMO_MODE=true mvn spring-boot:run
+```
+
+Endpoints and error codes are in [docs/api-contract.md](docs/api-contract.md), import rules in
+[docs/data-rules.md](docs/data-rules.md).
 
 Reload the demo data so "yesterday" is current again (this deletes everything in both databases):
 
