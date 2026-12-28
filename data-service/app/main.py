@@ -1,53 +1,34 @@
-"""Smart Factory AI Copilot data-service: Python ETL (pandas) behind a small FastAPI app.
+"""Responsibility: HTTP entry point of the CSV cleaning service (FastAPI).
 
-Internal service: only the Spring Boot backend calls it. It never touches a database;
-the backend passes in the product catalog and writes the cleaned result itself.
+Internal: only the Spring Boot backend calls it. It never touches a database, and its interactive API
+pages are switched off.
 """
 
-from datetime import datetime, timezone
+from typing import Literal
 
-import pandas as pd
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .etl import ProductGrid, StructuralError, clean_csv
+from .etl import StructuralError, clean_csv
 
-SERVICE_NAME = "smartfactory-data-service"
-VERSION = "0.3.0"
-
-app = FastAPI(title="Smart Factory AI Copilot Data Service", version=VERSION)
-
-
-class ProductGridIn(BaseModel):
-    gridX: int = Field(gt=0)
-    gridY: int = Field(gt=0)
+app = FastAPI(title="Smart Factory data service", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 class CleanRequest(BaseModel):
-    fileName: str | None = None
-    csv: str
-    products: dict[str, ProductGridIn]
+    importType: Literal["EQUIPMENT_EVENTS", "MEASUREMENTS", "LOT_RUNS"]
+    csv: str = Field(max_length=5 * 1024 * 1024)       # the backend's upload limit
 
 
 @app.get("/health")
 def health() -> dict:
-    """Liveness check. Does not touch databases."""
-    return {
-        "status": "UP",
-        "service": SERVICE_NAME,
-        "version": VERSION,
-        "pandas": pd.__version__,
-        "time": datetime.now(timezone.utc).isoformat(),
-    }
+    return {"status": "UP"}
 
 
 @app.post("/etl/clean")
 def clean(req: CleanRequest):
-    """Validate and clean one CSV. 200 = accepted + rejected rows; 422 = structural error (reject the file)."""
-    products = {code: ProductGrid(p.gridX, p.gridY) for code, p in req.products.items()}
+    """200 = accepted and rejected rows; 422 with {error, message} = the whole file is unusable."""
     try:
-        result = clean_csv(req.csv, products)
+        return clean_csv(req.csv, req.importType).to_dict()
     except StructuralError as e:
         return JSONResponse(status_code=422, content={"error": e.code, "message": e.message})
-    return result.to_dict()

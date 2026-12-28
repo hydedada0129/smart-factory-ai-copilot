@@ -11,7 +11,7 @@ spring:
     name: smartfactory-backend
   # Accounts and passwords have no defaults: a missing one stops startup (see .env.example).
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smartfactory}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smartfactory}?reWriteBatchedInserts=true
     username: ${APP_DB_USER}
     password: ${APP_DB_PASSWORD}
     hikari:
@@ -19,7 +19,7 @@ spring:
       connection-timeout: 5000            # ms; fail quickly when PostgreSQL is down
   data:
     mongodb:
-      uri: mongodb://${APP_MONGO_USER}:${APP_MONGO_PASSWORD}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}?serverSelectionTimeoutMS=3000&connectTimeoutMS=3000
+      uri: mongodb://${APP_MONGO_USER}:${APP_MONGO_PASSWORD}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}?serverSelectionTimeoutMS=3000&connectTimeoutMS=3000&socketTimeoutMS=10000
   servlet:
     multipart:
       max-file-size: 5MB

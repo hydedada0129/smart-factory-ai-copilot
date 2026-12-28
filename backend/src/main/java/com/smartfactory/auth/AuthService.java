@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.smartfactory.audit.AuditLog;
 import com.smartfactory.audit.AuditLog.Outcome;
-import com.smartfactory.auth.RateLimiter.Decision;
+import com.smartfactory.common.RateLimiter;
+import com.smartfactory.common.RateLimiter.Decision;
 import com.smartfactory.auth.SessionTokens.IssuedToken;
 import com.smartfactory.auth.SessionTokens.Session;
 import com.smartfactory.auth.UserRepository.Account;

@@ -1,3 +1,6 @@
+"""Responsibility: the service answers, and does not publish its API description."""
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -5,10 +8,10 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_health_returns_up():
-    res = client.get("/health")
-    assert res.status_code == 200
-    body = res.json()
-    assert body["status"] == "UP"
-    assert body["service"] == "smartfactory-data-service"
-    assert "pandas" in body
+def test_health():
+    assert client.get("/health").json() == {"status": "UP"}
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_api_pages_are_off(path):
+    assert client.get(path).status_code == 404

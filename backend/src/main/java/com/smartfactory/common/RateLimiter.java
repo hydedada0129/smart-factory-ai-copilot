@@ -2,7 +2,7 @@
  * Responsibility: counts attempts per key in a fixed time window, in memory. Enough for one backend
  * instance; several instances would each count separately.
  */
-package com.smartfactory.auth;
+package com.smartfactory.common;
 
 import java.time.Clock;
 import java.time.Duration;

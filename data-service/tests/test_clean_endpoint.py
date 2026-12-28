@@ -1,36 +1,42 @@
+"""Responsibility: the JSON contract between the backend and the cleaning service."""
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 client = TestClient(app)
-PRODUCTS = {"SI-PMIC-A1": {"gridX": 14, "gridY": 14}}
-HEADER = "lot_code,product_code,wafer_no,die_x,die_y,bin_code,bin_name,tested_at"
+HEADER = "equipment_code,recorded_at,temperature_c,vibration_mm_s\n"
 
 
-def test_clean_returns_accepted_rejected_and_summary():
-    text = "\n".join([
-        HEADER,
-        "LOT-T-1,SI-PMIC-A1,1,7,7,1,PASS,2026-11-18T08:00:00Z",
-        "LOT-T-1,SI-PMIC-A1,1,99,99,2,OPEN,2026-11-18T08:00:00Z",
-    ])
-    res = client.post("/etl/clean", json={"fileName": "t.csv", "csv": text, "products": PRODUCTS})
+def clean(csv, import_type="MEASUREMENTS"):
+    return client.post("/etl/clean", json={"importType": import_type, "csv": csv})
+
+
+def test_accepted_and_rejected_rows():
+    res = clean(HEADER + "ETCH-01,2026-01-05T08:00:00+08:00,66.20,1.910\nETCH-01,2026-01-05T09:00:00+08:00,hot,1\n")
 
     assert res.status_code == 200
-    body = res.json()
-    assert body["lotCode"] == "LOT-T-1"
-    assert (body["totalRows"], body["acceptedCount"], body["rejectedCount"]) == (2, 1, 1)
-    assert body["rejected"][0]["rowNumber"] == 3
-    assert body["rejected"][0]["raw"]["die_x"] == "99"
-    assert body["rejectedSummary"] == {"COORDINATE_OUT_OF_RANGE": 1}
+    raw = {"equipment_code": "ETCH-01", "recorded_at": "2026-01-05T08:00:00+08:00", "temperature_c": "66.20",
+           "vibration_mm_s": "1.910"}
+    assert res.json() == {
+        "totalRows": 2,
+        "accepted": [{"rowNumber": 2, "values": raw | {"recorded_at": "2026-01-05T00:00:00.000000Z"}, "raw": raw}],
+        "rejected": [{"rowNumber": 3, "reason": "INVALID_NUMBER", "message": "temperature_c 'hot' is not a number",
+                      "raw": raw | {"recorded_at": "2026-01-05T09:00:00+08:00", "temperature_c": "hot",
+                                    "vibration_mm_s": "1"}}],
+    }
 
 
-def test_structural_error_is_422_with_error_code():
-    res = client.post("/etl/clean", json={"csv": "lot_code,wafer_no\nLOT-T-1,1\n", "products": PRODUCTS})
-
+def test_structural_error_is_422_with_a_code():
+    res = clean("a,b\n1,2\n")
     assert res.status_code == 422
     assert res.json()["error"] == "MISSING_COLUMNS"
 
 
-def test_malformed_request_is_rejected():
-    res = client.post("/etl/clean", json={"products": PRODUCTS})
+@pytest.mark.parametrize("body", [{}, {"importType": "WAFERS", "csv": "x"}, {"importType": "MEASUREMENTS"},
+                                  {"importType": "MEASUREMENTS", "csv": "x" * (5 * 1024 * 1024 + 1)}])
+def test_unusable_requests_are_refused(body):
+    res = client.post("/etl/clean", json=body)
     assert res.status_code == 422
+    assert "error" not in res.json()        # so the backend does not mistake it for a problem with the file

@@ -24,6 +24,9 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `POST /api/alarms/{id}/acknowledge` | Engineer, admin | The updated alarm |
 | `POST /api/alarms/{id}/clear` `{note}` (optional) | Engineer, admin | The updated alarm |
 | `GET /api/dashboard/alarm-pareto?groupBy=CODE&from=&to=` | Any user | `{total, items: [{key, label, count, cumulativePercent}]}`, most first; `groupBy` is `CODE` or `EQUIPMENT` |
+| `POST /api/imports` multipart `type`, `file` | Engineer, admin | 201 and the finished import (below) |
+| `GET /api/imports?page=0&size=20` | Engineer (own), admin (all) | Page of imports, newest first |
+| `GET /api/imports/{id}` | Engineer (own), admin (all) | One import; 404 if it is not yours |
 | `GET /api/audit-logs?page=0&size=50` | Admin | `{items, page, size, total}`, newest first; `size` up to 200 |
 
 ## Dates and times
@@ -40,6 +43,23 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 - Steps cannot be skipped or repeated. If two people act at once, one gets the alarm and the other 409.
 - Both actions are written to the audit log.
 
+## Imports
+
+- `type` is `EQUIPMENT_EVENTS`, `MEASUREMENTS` or `LOT_RUNS`; see `data/sample` for one file of each.
+- UTF-8 `.csv`, at most 5 MB and 20,000 rows. Times need an offset (`+08:00` or `Z`). Extra columns are ignored.
+- The answer comes when the import has finished: `{batch, rejectionSummary, rejections, timeline}`. `batch` counts
+  accepted, duplicate and rejected rows; `rejections` holds the first 100 with line number, reason and original values.
+- An import that started and failed answers with the usual error plus `importId`.
+
+| Rejected row | Why |
+|---|---|
+| `MISSING_VALUE`, `UNEXPECTED_VALUE`, `INVALID_CODE`, `INVALID_NUMBER`, `OUT_OF_RANGE` | A cell is empty, filled when it must not be, or unusable |
+| `INVALID_EVENT_TYPE`, `INVALID_STATUS` | Not one of the allowed words |
+| `MISSING_TIME_ZONE`, `INVALID_TIMESTAMP`, `TIMESTAMP_IN_FUTURE` | Time problems |
+| `ENDED_BEFORE_STARTED`, `UNITS_PASSED_EXCEED_TOTAL` | Lot run contradicts itself |
+| `UNKNOWN_EQUIPMENT`, `UNKNOWN_ALARM_CODE`, `UNKNOWN_PRODUCT` | Not in the database |
+| `EVENT_ID_CONFLICT`, `MEASUREMENT_CONFLICT`, `LOT_RUN_CONFLICT`, `LOT_CONFLICT`, `ALARM_ALREADY_ACTIVE`, `NO_ACTIVE_ALARM` | See [data-rules.md](data-rules.md) |
+
 ## Errors
 
 ```json
@@ -52,7 +72,7 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `INVALID_CREDENTIALS` | 401 | Any login failure; the reason is deliberately not given |
 | `INVALID_CSRF_TOKEN` | 403 | CSRF header missing or wrong |
 | `FORBIDDEN` | 403 | The role does not allow it (audited) |
-| `TOO_MANY_REQUESTS` | 429 | More than 5 login attempts per user and address, or 30 per address, in 5 minutes; see `Retry-After` |
+| `TOO_MANY_REQUESTS` | 429 | More than 5 login attempts per user and address, or 30 per address, in 5 minutes; more than 30 uploads per user in 5 minutes; see `Retry-After` |
 | `INVALID_BODY`, `INVALID_PAGE` | 400 | Malformed request |
 | `INVALID_DATE`, `INVALID_DATE_RANGE`, `DATE_RANGE_TOO_LONG` | 400 | Unreadable or absurd date, reversed range, more than 92 days |
 | `INVALID_PARAMETER` | 400 | Wrong type, e.g. a machine id that is not a number |
@@ -62,3 +82,10 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `ALARM_NOT_RAISED` | 409 | Acknowledging an alarm that is not `RAISED` |
 | `ALARM_NOT_ACKNOWLEDGED` | 409 | Clearing an alarm that is not `ACKNOWLEDGED` |
 | `ALARM_CONDITION_ACTIVE` | 409 | Clearing an alarm while the machine still reports the problem |
+| `INVALID_FILE_TYPE`, `MISSING_FILE`, `EMPTY_FILE`, `INVALID_ENCODING`, `INVALID_CSV`, `MISSING_COLUMNS`, `TOO_MANY_ROWS` | 400 | The file is unusable as a whole |
+| `NO_VALID_ROWS` | 400 | Every row was rejected |
+| `FILE_ALREADY_IMPORTED`, `IMPORT_IN_PROGRESS` | 409 | Same file as an earlier or running import |
+| `ANOTHER_IMPORT_RUNNING` | 409 | Your previous upload has not finished |
+| `FILE_TOO_LARGE` | 413 | Over 5 MB |
+| `IMPORT_ERROR` | 500 | Unexpected failure; nothing was stored |
+| `CLEANING_UNAVAILABLE`, `IMPORTS_BUSY` | 503 | Try again later |

@@ -1,6 +1,6 @@
 # Data rules
 
-Agreed before the import code is written. Each rule is tested by `DataRulesTest` (pure logic),
+Each rule is tested by `DataRulesTest` (pure logic), `RowWritersTest` (whole files), `ImportApiTest` (uploads),
 `DataRulesDatabaseTest` (PostgreSQL behaviour) or `scripts/check-db.sh` (constraints).
 
 ## 1. Events that arrive out of order
@@ -30,6 +30,7 @@ Rows in one file are processed in `occurred_at` order, whatever their order in t
 | Event: machine + `event_id` | Duplicate: skipped and counted | Rejected: `EVENT_ID_CONFLICT` |
 | Measurement: machine + `recorded_at` | Duplicate: skipped and counted | **Rejected: `MEASUREMENT_CONFLICT`** |
 | Lot run: lot + `step_no` | Duplicate: skipped and counted | Rejected: `LOT_RUN_CONFLICT` |
+| Lot: `lot_code` | Added to the same lot | Other product or quantity: `LOT_CONFLICT` |
 
 Why a conflicting measurement is rejected rather than overwritten: we cannot know which value is right, and an
 overwrite would silently change charts and alarms people already acted on. The first value stays, and the
@@ -62,7 +63,7 @@ only ever receives a final state.
 | `PROCESSING` | An upload request is running | Other requests | 409 `IMPORT_IN_PROGRESS` |
 | `COMPLETED` | Every row stored or skipped as a duplicate | Everyone allowed to see the batch | 409 `FILE_ALREADY_IMPORTED` |
 | `COMPLETED_WITH_REJECTIONS` | Some rows rejected | Everyone allowed to see the batch | 409 `FILE_ALREADY_IMPORTED` |
-| `FAILED` | Nothing stored | Everyone allowed to see the batch | Allowed |
+| `FAILED` | No factory data stored; if every row was rejected (`NO_VALID_ROWS`), the rows are kept for review | Everyone allowed to see the batch | Allowed |
 
 - **Two people upload the same file at once:** the `PROCESSING` row is committed before any work starts, and a
   unique index on (`import_type`, `file_sha256`) covers every state except `FAILED`. PostgreSQL lets exactly one in.
@@ -72,3 +73,5 @@ only ever receives a final state.
 - **Backend stops mid-import:** the batch would stay `PROCESSING` and block the file. After 5 minutes, longer than
   any request may run, the next upload of that file marks it `FAILED` (`ABANDONED`) and proceeds. An import may
   only commit its rows if its own batch is still `PROCESSING`, so an abandoned import can never finish late.
+- **Different files at the same time** are checked in parallel but stored one after another, so the rules always
+  see a settled database. One user can run one import at a time.

@@ -1,129 +1,150 @@
-"""Cleaning rules: structural errors reject the file, row errors reject only that row."""
+"""Responsibility: every structural and row rule of the CSV cleaning."""
 
+import time
+from datetime import datetime, timezone
 
 import pytest
 
-from app.etl import ProductGrid, StructuralError, clean_csv
+from app.etl import MAX_ROWS, StructuralError, clean_csv
 
-PRODUCTS = {"SI-PMIC-A1": ProductGrid(14, 14), "SI-MCU-B2": ProductGrid(12, 12)}
-HEADER = "lot_code,product_code,wafer_no,die_x,die_y,bin_code,bin_name,tested_at"
-
-
-def csv(*rows: str, header: str = HEADER) -> str:
-    return "\n".join([header, *rows]) + "\n"
-
-
-def row(wafer="1", x="7", y="7", code="1", name="PASS", ts="2026-11-18T08:00:00Z",
-        lot="LOT-T-1", product="SI-PMIC-A1") -> str:
-    return ",".join([lot, product, wafer, x, y, code, name, ts])
+NOW = datetime(2026, 1, 10, tzinfo=timezone.utc)
+M = "equipment_code,recorded_at,temperature_c,vibration_mm_s"
+E = "event_id,equipment_code,event_type,occurred_at,status,alarm_code"
+L = "lot_code,product_code,quantity,step_no,equipment_code,started_at,ended_at,units_total,units_passed"
+T = "2026-01-05T08:00:00+08:00"
+T2 = "2026-01-05T10:00:00+08:00"
 
 
-def reasons(result) -> list[tuple[int, str]]:
-    return [(r["rowNumber"], r["reason"]) for r in result.rejected]
+def run(kind, header, *rows):
+    return clean_csv("\n".join([header, *rows]) + "\n", kind, NOW)
 
 
-# ---------------------------------------------------------------- clean file
-
-def test_clean_file_is_fully_accepted():
-    result = clean_csv(csv(row(), row(x="6", code="2", name="OPEN"), row(wafer="2")), PRODUCTS)
-
-    assert (result.lot_code, result.product_code) == ("LOT-T-1", "SI-PMIC-A1")
-    assert result.total_rows == 3 and len(result.accepted) == 3 and result.rejected == []
-    first = result.accepted[0]
-    assert first == {"waferNo": 1, "dieX": 7, "dieY": 7, "binCode": 1, "binName": "PASS",
-                     "passed": True, "testedAt": "2026-11-18T08:00:00Z"}
-    assert result.accepted[1]["passed"] is False
+def outcome(kind, header, row):
+    """'OK', or the reason one row was rejected."""
+    result = run(kind, header, row)
+    assert result.total_rows == 1
+    return "OK" if result.accepted else result.rejected[0]["reason"]
 
 
-def test_whitespace_bom_and_column_order_are_tolerated():
-    header = "tested_at,lot_code,product_code,wafer_no,die_x,die_y,bin_code,bin_name"
-    text = "\ufeff" + csv(" 2026-11-18T08:00:00Z , LOT-T-1 ,SI-PMIC-A1, 1 ,7,7,1,PASS", header=header)
-    result = clean_csv(text, PRODUCTS)
-    assert len(result.accepted) == 1 and result.lot_code == "LOT-T-1"
+def structural(text, kind="MEASUREMENTS"):
+    with pytest.raises(StructuralError) as e:
+        clean_csv(text, kind, NOW)
+    return e.value.code
 
 
-# ---------------------------------------------------------------- structural errors (whole file)
+@pytest.mark.parametrize("row, expected", [
+    (f"ETCH-01,{T},66.2,1.9", "OK"),
+    (f" ETCH-01 , {T} , 66.2 , 1.9 ", "OK"),
+    (f"ETCH-01,{T},-50,0", "OK"),
+    (f",{T},66,1", "MISSING_VALUE"),
+    (f"ETCH-01,{T},66", "MISSING_VALUE"),
+    (f"=cmd(),{T},66,1", "INVALID_CODE"),
+    (f"<b>x</b>,{T},66,1", "INVALID_CODE"),
+    (f"{'X' * 33},{T},66,1", "INVALID_CODE"),
+    (f"ETCH-01,{T},NaN,1", "INVALID_NUMBER"),
+    (f"ETCH-01,{T},1e2,1", "INVALID_NUMBER"),
+    (f"ETCH-01,{T},٦٦,1", "INVALID_NUMBER"),
+    (f"ETCH-01,{T},300.01,1", "OUT_OF_RANGE"),
+    (f"ETCH-01,{T},66,-0.001", "OUT_OF_RANGE"),
+])
+def test_measurements(row, expected):
+    assert outcome("MEASUREMENTS", M, row) == expected
+
+
+@pytest.mark.parametrize("time_text, expected", [
+    ("2026-01-05T08:00:00Z", "OK"),
+    ("2026-01-05 08:00+08:00", "OK"),
+    ("2026-01-05T08:00:00.123456Z", "OK"),
+    ("2026-01-05T08:00:00", "MISSING_TIME_ZONE"),
+    ("2026-01-05 08:00", "MISSING_TIME_ZONE"),
+    ("2026-02-30T08:00:00Z", "INVALID_TIMESTAMP"),
+    ("2026-01-05T08:00:00+99:00", "INVALID_TIMESTAMP"),
+    ("0001-01-01T00:00:00+08:00", "INVALID_TIMESTAMP"),
+    ("1999-12-31T23:59:59Z", "INVALID_TIMESTAMP"),
+    ("05/01/2026", "INVALID_TIMESTAMP"),
+    ("1767571200", "INVALID_TIMESTAMP"),
+    ("2026-01-10T00:05:00Z", "OK"),
+    ("2026-01-10T00:05:01Z", "TIMESTAMP_IN_FUTURE"),
+    ("2199-01-01T00:00:00Z", "TIMESTAMP_IN_FUTURE"),
+])
+def test_timestamps(time_text, expected):
+    assert outcome("MEASUREMENTS", M, f"ETCH-01,{time_text},66,1") == expected
+
+
+def test_times_are_returned_in_utc():
+    result = run("MEASUREMENTS", M, f"ETCH-01,{T},66,1")
+    assert result.accepted[0]["values"]["recorded_at"] == "2026-01-05T00:00:00.000000Z"
+
+
+@pytest.mark.parametrize("row, expected", [
+    (f"E1,ETCH-01,STATUS_CHANGED,{T},RUNNING,", "OK"),
+    (f"E1,ETCH-01,ALARM_RAISED,{T},,VIB_HIGH", "OK"),
+    (f"E1,ETCH-01,ALARM_ENDED,{T}", "MISSING_VALUE"),
+    (f"E1,ETCH-01,EXPLODED,{T},,", "INVALID_EVENT_TYPE"),
+    (f"E1,ETCH-01,STATUS_CHANGED,{T},,", "MISSING_VALUE"),
+    (f"E1,ETCH-01,STATUS_CHANGED,{T},running,", "INVALID_STATUS"),
+    (f"E1,ETCH-01,STATUS_CHANGED,{T},RUNNING,VIB_HIGH", "UNEXPECTED_VALUE"),
+    (f"E1,ETCH-01,ALARM_RAISED,{T},DOWN,VIB_HIGH", "UNEXPECTED_VALUE"),
+    (f",ETCH-01,STATUS_CHANGED,{T},RUNNING,", "MISSING_VALUE"),
+    (f"{'E' * 65},ETCH-01,STATUS_CHANGED,{T},RUNNING,", "INVALID_CODE"),
+])
+def test_events(row, expected):
+    assert outcome("EQUIPMENT_EVENTS", E, row) == expected
+
+
+@pytest.mark.parametrize("row, expected", [
+    (f"L1,P1,500,1,ETCH-01,{T},{T2},500,500", "OK"),
+    (f"L1,P1,0,1,ETCH-01,{T},{T2},500,500", "OUT_OF_RANGE"),
+    (f"L1,P1,500,1000,ETCH-01,{T},{T2},500,500", "OUT_OF_RANGE"),
+    (f"L1,P1,500,1.5,ETCH-01,{T},{T2},500,500", "INVALID_NUMBER"),
+    (f"L1,P1,99999999999,1,ETCH-01,{T},{T2},500,500", "INVALID_NUMBER"),
+    (f"L1,P1,500,1,ETCH-01,{T2},{T},500,500", "ENDED_BEFORE_STARTED"),
+    (f"L1,P1,500,1,ETCH-01,{T},{T},500,500", "ENDED_BEFORE_STARTED"),
+    (f"L1,P1,500,1,ETCH-01,{T},{T2},500,501", "UNITS_PASSED_EXCEED_TOTAL"),
+    (f"L1,P1,500,1,ETCH-01,{T},{T2},0,0", "OUT_OF_RANGE"),
+])
+def test_lot_runs(row, expected):
+    assert outcome("LOT_RUNS", L, row) == expected
+
 
 @pytest.mark.parametrize("text, code", [
     ("", "EMPTY_FILE"),
-    ("   \n", "EMPTY_FILE"),
-    (HEADER + "\n", "EMPTY_FILE"),
-    (csv("LOT-T-1,SI-PMIC-A1,1,7,7,PASS,2026-11-18T08:00:00Z", header=HEADER.replace(",bin_code", "")),
-     "MISSING_COLUMNS"),
-    (csv(row(), row(lot="LOT-T-2")), "INCONSISTENT_LOT"),
-    (csv(row(), row(lot="")), "INCONSISTENT_LOT"),
-    (csv(row(), row(product="SI-MCU-B2")), "INCONSISTENT_PRODUCT"),
-    (csv(row(product="NOPE")), "UNKNOWN_PRODUCT"),
-    (csv(row(lot="L" * 33)), "INVALID_LOT_CODE"),
-    (csv(row() + ",extra,columns"), "INVALID_CSV"),            # surplus fields on the first row
-    (csv(row(), row(x="6") + ",extra"), "INVALID_CSV"),        # surplus fields on a later row
+    ("\ufeff \n", "EMPTY_FILE"),
+    (M + "\n", "EMPTY_FILE"),
+    (M + "\n\n\n", "EMPTY_FILE"),
+    ("equipment_code,recorded_at\nA,B\n", "MISSING_COLUMNS"),
+    (f"{M}\nETCH-01,{T},66,1,extra\n", "INVALID_CSV"),
+    (f"{M}\n\"ETCH-01,{T},66,1\n", "INVALID_CSV"),
+    (f"{M},recorded_at\nETCH-01,{T},66,1,{T}\n", "INVALID_CSV"),
+    (f"{M}\nETCH\0-01,{T},66,1\n", "INVALID_CSV"),
+    ("PK\x03\x04\x14\0\0\0", "INVALID_CSV"),
 ])
-def test_structural_errors_reject_the_whole_file(text, code):
-    with pytest.raises(StructuralError) as e:
-        clean_csv(text, PRODUCTS)
-    assert e.value.code == code
+def test_structural_errors(text, code):
+    assert structural(text) == code
 
 
-def test_missing_columns_are_named():
-    with pytest.raises(StructuralError) as e:
-        clean_csv(csv(header="lot_code,product_code,wafer_no"), PRODUCTS)
-    assert "die_x" in e.value.message and "tested_at" in e.value.message
+def test_row_numbers_are_lines_in_the_file():
+    text = f'{M}\r\n\r\nETCH-01,{T},66,1\r\n"ETCH\r\n-01",{T},66,1\r\nETCH-01,{T},x,1\r\n'
+    result = clean_csv(text, "MEASUREMENTS", NOW)
+    assert [r["rowNumber"] for r in result.accepted] == [3]
+    assert [r["rowNumber"] for r in result.rejected] == [4, 6]
 
 
-# ---------------------------------------------------------------- row errors (partial import)
-
-@pytest.mark.parametrize("bad_row, reason", [
-    (row(wafer="0"), "INVALID_WAFER_NO"),
-    (row(wafer="26"), "INVALID_WAFER_NO"),
-    (row(wafer="W1"), "INVALID_WAFER_NO"),
-    (row(x="-1"), "INVALID_COORDINATE"),
-    (row(y="1.5"), "INVALID_COORDINATE"),
-    (row(x="99", y="99"), "COORDINATE_OUT_OF_RANGE"),
-    (row(x="0", y="0"), "COORDINATE_OUT_OF_RANGE"),      # inside the grid, outside the circle
-    (row(code="", name=""), "MISSING_BIN"),
-    (row(name=""), "MISSING_BIN"),
-    (row(code="x"), "INVALID_BIN"),
-    (row(code="1", name="OPEN"), "INVALID_BIN"),
-    (row(code="2", name="PASS"), "INVALID_BIN"),
-    (row(ts="18/11/2026"), "INVALID_TESTED_AT"),
-    (row(ts=""), "INVALID_TESTED_AT"),
-])
-def test_bad_row_is_rejected_and_the_rest_accepted(bad_row, reason):
-    result = clean_csv(csv(row(x="6"), bad_row, row(x="8")), PRODUCTS)
-
-    assert reasons(result) == [(3, reason)]
-    assert len(result.accepted) == 2
-    assert result.rejected[0]["message"]
+def test_extra_columns_are_dropped_and_header_case_is_ignored():
+    result = run("MEASUREMENTS", M.upper() + ",operator", f"ETCH-01,{T},66,1,Someone")
+    assert "operator" not in result.accepted[0]["raw"]
 
 
-def test_first_failing_rule_wins():
-    # bad wafer AND missing bin: reported once, as the earlier rule
-    result = clean_csv(csv(row(wafer="0", code="", name="")), PRODUCTS)
-    assert reasons(result) == [(2, "INVALID_WAFER_NO")]
+def test_long_cells_are_shortened():
+    row = run("MEASUREMENTS", M, f"ETCH-01,{T},{'9' * 5000},1").rejected[0]
+    assert len(row["message"]) < 120
+    assert len(row["raw"]["temperature_c"]) == 500
 
 
-def test_duplicate_die_keeps_the_first_occurrence():
-    result = clean_csv(csv(row(), row(x="6"), row(code="3", name="SHORT"), row(wafer="2")), PRODUCTS)
-
-    assert reasons(result) == [(4, "DUPLICATE_DIE")]
-    assert "row 2" in result.rejected[0]["message"]
-    kept = [a for a in result.accepted if (a["waferNo"], a["dieX"], a["dieY"]) == (1, 7, 7)]
-    assert kept == [result.accepted[0]] and kept[0]["binName"] == "PASS"
-
-
-def test_invalid_row_does_not_count_as_first_occurrence_of_a_duplicate():
-    # row 2 is rejected (missing bin), so row 3 with the same die is the first valid one
-    result = clean_csv(csv(row(code="", name=""), row()), PRODUCTS)
-    assert reasons(result) == [(2, "MISSING_BIN")]
-    assert len(result.accepted) == 1
-
-
-def test_rejected_row_keeps_the_raw_content():
-    result = clean_csv(csv(row(x=" 99", y="99")), PRODUCTS)
-    assert result.rejected[0]["raw"]["die_x"] == " 99"
-    assert set(result.rejected[0]["raw"]) == set(HEADER.split(","))
-
-
-def test_all_rows_rejected_is_not_a_structural_error():
-    result = clean_csv(csv(row(wafer="0"), row(x="99")), PRODUCTS)
-    assert result.accepted == [] and len(result.rejected) == 2
+def test_row_limit_and_worst_case_speed():
+    rows = [f"ETCH-01,{T},hot,1"] * MAX_ROWS
+    started = time.monotonic()
+    result = run("MEASUREMENTS", M, *rows)
+    assert len(result.rejected) == MAX_ROWS
+    assert time.monotonic() - started < 20
+    assert structural("\n".join([M, *rows, rows[0]])) == "TOO_MANY_ROWS"
