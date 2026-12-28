@@ -2,9 +2,6 @@ import { getJson, toApiError } from './http'
 
 export interface HealthResponse {
   status: string
-  service: string
-  version?: string
-  time?: string
 }
 
 export type ServiceState =

@@ -16,9 +16,10 @@ spring:
     password: ${APP_DB_PASSWORD}
     hikari:
       maximum-pool-size: 5
+      connection-timeout: 5000            # ms; fail quickly when PostgreSQL is down
   data:
     mongodb:
-      uri: mongodb://${APP_MONGO_USER}:${APP_MONGO_PASSWORD}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}
+      uri: mongodb://${APP_MONGO_USER}:${APP_MONGO_PASSWORD}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}?serverSelectionTimeoutMS=3000&connectTimeoutMS=3000
   servlet:
     multipart:
       max-file-size: 5MB
@@ -31,6 +32,7 @@ spring:
       enabled: false           # we return our own ErrorResponse format (see GlobalExceptionHandler)
 
 smartfactory:
+  time-zone: ${FACTORY_TIME_ZONE:Asia/Taipei}   # decides where a reporting day starts and ends
   auth:
     jwt-secret: ${JWT_SECRET}             # at least 32 bytes
     session-lifetime: 15m                 # renewed while the user is active
@@ -42,7 +44,6 @@ smartfactory:
       engineer: ${DEMO_ENGINEER_PASSWORD:}
       engineer2: ${DEMO_ENGINEER2_PASSWORD:}
       viewer: ${DEMO_VIEWER_PASSWORD:}
-  version: 0.4.0
   # Internal Python ETL service. Only the backend calls it.
   data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}
   data-service-connect-timeout: 3s

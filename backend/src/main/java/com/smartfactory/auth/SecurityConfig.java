@@ -24,6 +24,8 @@ public class SecurityConfig {
     static final String CSRF_COOKIE = "__Host-XSRF-TOKEN";
     static final String CSRF_HEADER = "X-XSRF-TOKEN";
 
+    private static final String[] EVERY_ROLE = {Role.VIEWER.name(), Role.ENGINEER.name(), Role.ADMIN.name()};
+
     @Bean
     SecurityFilterChain security(HttpSecurity http, SessionTokens tokens, AuthService auth, SecurityErrorWriter errors)
             throws Exception {
@@ -33,6 +35,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/equipment", "/api/equipment/*/status-history",
+                                "/api/equipment/*/measurements").hasAnyRole(EVERY_ROLE)
                         .requestMatchers(HttpMethod.GET, "/api/audit-logs").hasRole(Role.ADMIN.name())
                         .anyRequest().denyAll())
                 .addFilterBefore(new SessionCookieFilter(tokens, auth), AnonymousAuthenticationFilter.class)

@@ -25,11 +25,6 @@ public class ApiException extends RuntimeException {
         return code;
     }
 
-    public static ApiException invalidDateRange(Object from, Object to) {
-        return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE_RANGE",
-                "from (" + from + ") must not be after to (" + to + ")");
-    }
-
     public static ApiException notFound(String what, Object id) {
         return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", what + " " + id + " not found");
     }

@@ -10,7 +10,7 @@ defineProps<{ name: string; status: ServiceState }>()
     <span>{{ name }}</span>
     <span class="detail">
       <template v-if="status.state === 'loading'">checking…</template>
-      <template v-else-if="status.state === 'up'">UP · v{{ status.data.version }}</template>
+      <template v-else-if="status.state === 'up'">UP</template>
       <template v-else>DOWN ({{ status.error }})</template>
     </span>
   </div>

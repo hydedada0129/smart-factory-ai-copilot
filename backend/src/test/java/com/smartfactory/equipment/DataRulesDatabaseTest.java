@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,7 @@ class DataRulesDatabaseTest {
     @Autowired
     private JdbcClient jdbc;
     @Autowired
-    private EquipmentStatusRepository statuses;
+    private EquipmentRepository equipment;
 
     private void recordStatus(String status, String when) {
         long event = jdbc.sql("""
@@ -40,6 +41,10 @@ class DataRulesDatabaseTest {
                 SELECT equipment_id, :status, occurred_at, id FROM equipment_events WHERE id = :event
                 """)
                 .param("status", status).param("event", event).update();
+    }
+
+    private Optional<String> currentStatus() {
+        return equipment.findById(MACHINE).map(Equipment::status);
     }
 
     private long historySize() {
@@ -55,7 +60,7 @@ class DataRulesDatabaseTest {
         recordStatus("DOWN", "now() - INTERVAL '2 hours'");
 
         assertThat(historySize()).isEqualTo(before + 1);
-        assertThat(statuses.currentStatus(MACHINE)).contains("MAINTENANCE");
+        assertThat(currentStatus()).contains("MAINTENANCE");
     }
 
     @Test
@@ -63,7 +68,7 @@ class DataRulesDatabaseTest {
         recordStatus("MAINTENANCE", "now() - INTERVAL '1 minute'");
         recordStatus("IDLE", "now()");
 
-        assertThat(statuses.currentStatus(MACHINE)).contains("IDLE");
+        assertThat(currentStatus()).contains("IDLE");
     }
 
     @Test
