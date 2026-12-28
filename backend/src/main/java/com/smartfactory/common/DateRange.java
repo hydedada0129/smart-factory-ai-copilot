@@ -1,4 +1,4 @@
-package com.smartfactory.dashboard;
+package com.smartfactory.common;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;

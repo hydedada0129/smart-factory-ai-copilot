@@ -1,42 +1,46 @@
-# Local development infrastructure only (NOT for production).
-# Credentials come from .env (copy .env.example); defaults below are dev-only.
+# Responsibility: local PostgreSQL and MongoDB. Not a production deployment.
+# Secrets come from .env (scripts/init-env.sh); a missing one stops startup instead of using a default.
+# Ports are published on 127.0.0.1 only.
 name: smartfactory
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: smartfactory-postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-smartfactory}
-      POSTGRES_USER: ${POSTGRES_USER:-semi}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-semi_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:?run scripts/init-env.sh}
+      POSTGRES_USER: ${POSTGRES_USER:?run scripts/init-env.sh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh}
+      APP_DB_USER: ${APP_DB_USER:?run scripts/init-env.sh}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/init-env.sh}
+      FACTORY_TIME_ZONE: ${FACTORY_TIME_ZONE:-Asia/Taipei}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
-      # Runs only on first start (empty volume): schema, then seed.
+      # Runs only on first start (empty volume): schema, app account, seed.
       - ./db/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
+      # Over TCP: the temporary server used during init listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 30
 
   mongo:
     image: mongo:7
-    container_name: smartfactory-mongo
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-semi}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-semi_dev_password}
-      MONGO_INITDB_DATABASE: ${MONGO_DB:-smartfactory}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?run scripts/init-env.sh}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?run scripts/init-env.sh}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:?run scripts/init-env.sh}
+      APP_MONGO_USER: ${APP_MONGO_USER:?run scripts/init-env.sh}
+      APP_MONGO_PASSWORD: ${APP_MONGO_PASSWORD:?run scripts/init-env.sh}
     ports:
-      - "${MONGO_PORT:-27017}:27017"
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     volumes:
       - mongo_data:/data/db
-      # Runs only on first start (empty volume).
       - ./db/mongo/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD-SHELL", "mongosh --quiet --host $$(hostname -i | cut -d' ' -f1) --eval 'db.adminCommand(\"ping\").ok'"]
       interval: 5s
       timeout: 5s
       retries: 20

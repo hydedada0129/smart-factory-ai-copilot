@@ -17,8 +17,6 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import com.smartfactory.imports.ImportFailedException;
-
 import jakarta.servlet.http.HttpServletRequest;
 
 /** Maps exceptions to the shared ErrorResponse JSON so clients never see Spring's default error page. */
@@ -29,9 +27,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErrorResponse> handleApi(ApiException e, HttpServletRequest req) {
-        Object job = e instanceof ImportFailedException failed ? failed.job() : null;
-        return ResponseEntity.status(e.status())
-                .body(new ErrorResponse(e.status().value(), e.code(), e.getMessage(), req.getRequestURI(), job));
+        return build(e.status(), e.code(), e.getMessage(), req);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

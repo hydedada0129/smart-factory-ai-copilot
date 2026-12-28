@@ -30,11 +30,7 @@ public class ApiException extends RuntimeException {
                 "from (" + from + ") must not be after to (" + to + ")");
     }
 
-    public static ApiException lotNotFound(long lotId) {
-        return new ApiException(HttpStatus.NOT_FOUND, "LOT_NOT_FOUND", "Lot " + lotId + " not found");
-    }
-
-    public static ApiException waferNotFound(long waferId) {
-        return new ApiException(HttpStatus.NOT_FOUND, "WAFER_NOT_FOUND", "Wafer " + waferId + " not found");
+    public static ApiException notFound(String what, Object id) {
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", what + " " + id + " not found");
     }
 }

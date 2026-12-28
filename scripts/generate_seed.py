@@ -1,306 +1,305 @@
 #!/usr/bin/env python3
-"""Generate deterministic, fully synthetic seed data for Smart Factory AI Copilot.
+"""Responsibility: generate the simulated factory data (no real factory data anywhere).
 
-All data here is simulated (fixed random seed) — no real semiconductor or
-personal data. Re-running produces byte-identical output.
+The random seed is fixed, so re-running produces byte-identical files. Times are written as
+minutes before "today 00:00" in the factory time zone and turned into real timestamps when
+PostgreSQL loads the file. The data therefore always covers the 30 full days up to yesterday.
 
 Outputs:
-  db/postgres/init/02-seed.sql      products, lots, wafers, test_results, import_jobs, users
-  db/mongo/init/01-seed.js          raw_logs, import_events, anomaly_events
-  data/sample/test_results_sample.csv   an *unimported* lot for future upload/ETL tests
+  db/postgres/init/03-seed.sql                 20 machines, 30 days, injected faults
+  data/sample/{equipment_events,measurements,lot_runs}.csv   clean + dirty rows for upload demos
 
 Usage:  python3 scripts/generate_seed.py
 """
 
 from __future__ import annotations
 
-import csv
-import json
+import hashlib
 import random
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PG_SEED = ROOT / "db" / "postgres" / "init" / "02-seed.sql"
-MONGO_SEED = ROOT / "db" / "mongo" / "init" / "01-seed.js"
-SAMPLE_CSV = ROOT / "data" / "sample" / "test_results_sample.csv"
+SEED_SQL = ROOT / "db" / "postgres" / "init" / "03-seed.sql"
+SAMPLES = ROOT / "data" / "sample"
 
-SEED = 20261214
-WAFERS_PER_LOT = 3
-BASE_TIME = datetime(2026, 11, 2, 8, 0, tzinfo=timezone.utc)
+SEED = 20261227
+DAYS = 30
+HOUR = 60
+DAY = 24 * HOUR
+START = -DAYS * DAY          # minutes relative to today 00:00 factory time
 
 USERS = [
-    # (id, username, display_name, role) — fictional accounts, auth disabled.
     (1, "admin", "Demo Admin", "ADMIN"),
     (2, "engineer", "Demo Engineer", "ENGINEER"),
-    (3, "viewer", "Demo Viewer", "VIEWER"),
+    (3, "engineer2", "Demo Engineer Two", "ENGINEER"),
+    (4, "viewer", "Demo Viewer", "VIEWER"),
 ]
 
-PRODUCTS = [
-    # (id, code, name, technology, grid_x, grid_y)
-    (1, "SI-PMIC-A1", "Demo Power Management IC", "180nm-BCD", 14, 14),
-    (2, "SI-MCU-B2", "Demo Microcontroller", "40nm-LP", 12, 12),
-]
-
-BINS = {
-    1: "PASS",
-    2: "OPEN",
-    3: "SHORT",
-    4: "LEAKAGE",
-    5: "VTH_SHIFT",
-    6: "IDDQ_FAIL",
-    7: "EDGE_DEFECT",
+# type -> (name, location, normal temperature, temperature limit, normal vibration, vibration limit)
+TYPES = {
+    "LITHO": ("Lithography Scanner", "Bay A", 23.0, 27.0, 0.6, 1.5),
+    "ETCH": ("Plasma Etcher", "Bay B", 65.0, 80.0, 1.8, 4.0),
+    "CVD": ("CVD Chamber", "Bay C", 120.0, 140.0, 1.5, 3.5),
+    "CMP": ("CMP Polisher", "Bay D", 38.0, 50.0, 3.0, 6.0),
+    "DIFF": ("Diffusion Furnace", "Bay E", 180.0, 205.0, 0.9, 2.5),
 }
-# Relative weights of failure bins (shapes the Pareto chart).
-FAIL_WEIGHTS = {2: 30, 3: 12, 4: 22, 5: 8, 6: 18, 7: 10}
+MACHINES_PER_TYPE = 4
+STEP_ORDER = ["LITHO", "ETCH", "CVD", "CMP", "DIFF"]
 
-# (lot_id, lot_code, product_id, day_offset, base_fail_rate, excursion)
-LOTS = [
-    (1, "LOT-2611-01", 1, 0, 0.06, None),
-    (2, "LOT-2611-02", 2, 2, 0.08, None),
-    (3, "LOT-2611-03", 1, 4, 0.05, None),
-    (4, "LOT-2611-04", 2, 6, 0.09, None),
-    (5, "LOT-2611-05", 1, 8, 0.07, "EDGE_RING"),  # yield excursion -> anomaly
-    (6, "LOT-2611-06", 2, 10, 0.07, None),
-    (7, "LOT-2611-07", 1, 12, 0.05, None),
-    (8, "LOT-2611-08", 2, 14, 0.10, None),
+ALARM_CODES = [
+    (1, "TEMP_HIGH", "Temperature above limit", "CRITICAL"),
+    (2, "VIB_HIGH", "Vibration above limit", "CRITICAL"),
+    (3, "PRESSURE_LOW", "Process pressure low", "WARNING"),
+    (4, "LOAD_JAM", "Loader jam", "WARNING"),
+    (5, "DOOR_OPEN", "Safety door open", "WARNING"),
+    (6, "COMM_LOST", "Communication lost", "WARNING"),
+]
+CODE_ID = {code: i for i, code, _, _ in ALARM_CODES}
+BACKGROUND_CODES = ["PRESSURE_LOW", "LOAD_JAM", "LOAD_JAM", "DOOR_OPEN", "COMM_LOST"]
+
+PRODUCTS = [(1, "PMIC-A1", "Demo Power Management IC"), (2, "MCU-B2", "Demo Microcontroller")]
+
+# Injected faults: (machine, alarm code, start, end, share of the limit reached at the peak).
+FAULTS = [
+    ("ETCH-03", "TEMP_HIGH", -21 * DAY + 9 * HOUR, -21 * DAY + 15 * HOUR, 1.12),
+    ("CMP-01", "VIB_HIGH", -12 * DAY + 2 * HOUR, -10 * DAY + 20 * HOUR, 1.25),   # bearing wear, ramps up
+    ("DIFF-04", "TEMP_HIGH", -5 * DAY + 18 * HOUR, -4 * DAY + 4 * HOUR, 1.08),
+] + [   # CVD-02 repeatedly overheats yesterday: the clear answer to "most alarms yesterday"
+    ("CVD-02", "TEMP_HIGH", -DAY + h * HOUR, -DAY + (h + 2) * HOUR, 1.06 + h / 400) for h in (1, 4, 8, 12, 16, 20)
 ]
 
 
-def iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def die_coords(grid_x: int, grid_y: int) -> list[tuple[int, int, float]]:
-    """Dies inside the circular wafer; returns (x, y, normalized radius 0..1)."""
-    cx, cy = (grid_x - 1) / 2, (grid_y - 1) / 2
-    radius = min(grid_x, grid_y) / 2
+def machines() -> list[dict]:
     out = []
-    for y in range(grid_y):
-        for x in range(grid_x):
-            r = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5 / radius
-            if r <= 1.0:
-                out.append((x, y, r))
+    for kind, (name, bay, temp, temp_max, vib, vib_max) in TYPES.items():
+        for n in range(1, MACHINES_PER_TYPE + 1):
+            out.append({"id": len(out) + 1, "code": f"{kind}-{n:02d}", "name": f"{name} {n}", "type": kind,
+                        "location": bay, "temp": temp, "temp_max": temp_max, "vib": vib, "vib_max": vib_max})
     return out
 
 
-def pick_fail_bin(rng: random.Random) -> int:
-    codes = list(FAIL_WEIGHTS)
-    return rng.choices(codes, weights=[FAIL_WEIGHTS[c] for c in codes])[0]
+def fault_at(code: str, minute: int):
+    return next((f for f in FAULTS if f[0] == code and f[2] <= minute < f[3]), None)
 
 
-def simulate_wafer(rng: random.Random, grid_x: int, grid_y: int,
-                   fail_rate: float, excursion: str | None) -> list[tuple[int, int, int]]:
-    dies = []
-    for x, y, r in die_coords(grid_x, grid_y):
-        p = fail_rate * (1.8 if r > 0.85 else 1.0)  # edge dies fail more
-        if excursion == "EDGE_RING" and r > 0.75:
-            p += 0.35
-        if rng.random() < p:
-            code = 7 if (excursion == "EDGE_RING" and r > 0.75 and rng.random() < 0.7) else pick_fail_bin(rng)
-        else:
-            code = 1
-        dies.append((x, y, code))
-    return dies
+def measurement_rows(rng: random.Random, fleet: list[dict]) -> list[tuple]:
+    rows = []
+    for m in fleet:
+        for minute in range(START, 0, HOUR):
+            # Normal readings stay well below the limit: at most ~35% of the gap between normal and limit.
+            temp = m["temp"] + (m["temp_max"] - m["temp"]) * max(-0.35, min(0.35, rng.gauss(0, 0.12)))
+            vib = m["vib"] + (m["vib_max"] - m["vib"]) * max(-0.35, min(0.35, rng.gauss(0, 0.12)))
+            fault = fault_at(m["code"], minute)
+            if fault:
+                _, alarm, start, end, peak = fault
+                share = 1.01 + (peak - 1.01) * (minute - start) / (end - start)
+                if alarm == "TEMP_HIGH":
+                    temp = m["temp_max"] * share
+                else:
+                    vib = m["vib_max"] * share
+            rows.append((m["id"], minute, f"{temp:.2f}", f"{vib:.3f}"))
+    return rows
 
 
-def sql_str(v: object) -> str:
-    if v is None:
-        return "NULL"
+def simulate_events(rng: random.Random, fleet: list[dict]):
+    """Status changes and alarms, each backed by one event in the ledger."""
+    events, statuses, alarms = [], [], []
+    counters = {m["id"]: 0 for m in fleet}
+
+    def event(m, kind, minute, payload):
+        counters[m["id"]] += 1
+        event_id = f"SEED-{counters[m['id']]:05d}"
+        digest = hashlib.sha256(f"{m['code']}|{event_id}|{kind}|{minute}|{payload}".encode()).hexdigest()
+        events.append((len(events) + 1, m["id"], event_id, kind, digest, minute))
+        return len(events)
+
+    def status(m, value, minute):
+        statuses.append((len(statuses) + 1, m["id"], value, minute, event(m, "STATUS_CHANGED", minute, value)))
+
+    def alarm(m, code, start, end):
+        raised = event(m, "ALARM_RAISED", start, code)
+        event(m, "ALARM_ENDED", end, code)
+        # Yesterday's alarms are still being worked on; older ones are finished.
+        age_open = start >= -DAY
+        state = rng.choice(["RAISED", "RAISED", "ACKNOWLEDGED"]) if age_open else "CLEARED"
+        ack = clear = ack_by = clear_by = r"\N"
+        if state != "RAISED":
+            ack, ack_by = min(start + rng.randint(3, 45), -1), 2
+        if state == "CLEARED":
+            clear, clear_by = max(end, ack) + rng.randint(5, 90), rng.choice([2, 3])
+        alarms.append((len(alarms) + 1, m["id"], CODE_ID[code], state, raised, start, end, ack, ack_by, clear, clear_by))
+
+    for m in fleet:
+        status(m, "RUNNING", START)
+        for day in range(-DAYS, 0):
+            base = day * DAY
+            roll = rng.random()
+            # Skip routine stops on fault days so they cannot overlap the injected story.
+            if not any(f[0] == m["code"] and f[2] < base + DAY and f[3] > base for f in FAULTS):
+                if roll < 0.30:
+                    t = base + rng.randint(1 * HOUR, 20 * HOUR)
+                    status(m, "IDLE", t)
+                    status(m, "RUNNING", t + rng.randint(20, 90))
+                elif roll < 0.36:
+                    t = base + rng.randint(6 * HOUR, 12 * HOUR)
+                    status(m, "MAINTENANCE", t)
+                    status(m, "RUNNING", t + rng.randint(2 * HOUR, 5 * HOUR))
+            if rng.random() < 0.16:   # occasional minor alarm on any machine
+                t = base + rng.randint(1 * HOUR, 21 * HOUR)
+                alarm(m, rng.choice(BACKGROUND_CODES), t, t + rng.randint(4, 40))
+        for code, name, start, end, _ in FAULTS:
+            if code == m["code"]:
+                alarm(m, name, start, end)
+                if end - start > 4 * HOUR:      # long faults stop the machine once they end
+                    status(m, "DOWN", end)
+                    status(m, "RUNNING", end + 3 * HOUR)
+    return events, statuses, alarms
+
+
+def simulate_lots(rng: random.Random, fleet: list[dict]):
+    lots, runs = [], []
+    by_type = {k: [m for m in fleet if m["type"] == k] for k in STEP_ORDER}
+    for day in range(-DAYS, -1):
+        for n in range(3):
+            lot_id = len(lots) + 1
+            begin = day * DAY + n * 8 * HOUR + rng.randint(0, 60)
+            quantity = rng.choice([400, 500, 600])
+            lots.append((lot_id, f"LOT-{lot_id:04d}", rng.choice([1, 2]), quantity, begin))
+            t = begin
+            for step, kind in enumerate(STEP_ORDER, start=1):
+                m = rng.choice(by_type[kind])
+                end = t + rng.randint(150, 230)
+                loss = rng.uniform(0.005, 0.025)
+                if any(fault_at(m["code"], x) for x in range(t, end, 15)):
+                    loss = rng.uniform(0.14, 0.24)       # running through a fault costs yield
+                runs.append((len(runs) + 1, lot_id, m["id"], step, t, end, quantity, round(quantity * (1 - loss))))
+                t = end + rng.randint(10, 40)
+    return lots, runs
+
+
+def q(v: object) -> str:
     if isinstance(v, bool):
-        return "TRUE" if v else "FALSE"
-    if isinstance(v, (int, float)):
-        return str(v)
-    return "'" + str(v).replace("'", "''") + "'"
+        return str(v).upper()
+    return str(v) if isinstance(v, (int, float)) else "'" + str(v).replace("'", "''") + "'"
 
 
-def values_block(rows: list[tuple]) -> str:
-    return ",\n".join("  (" + ", ".join(sql_str(v) for v in row) + ")" for row in rows)
+def insert(table: str, columns: str, rows: list[tuple], suffix: str = "") -> str:
+    values = ",\n".join("  (" + ", ".join(q(v) for v in r) + ")" for r in rows)
+    return f"INSERT INTO {table} ({columns}) VALUES\n{values}{suffix};\n"
+
+
+def copy(table: str, columns: str, rows: list[tuple]) -> str:
+    return f"COPY {table} ({columns}) FROM stdin;\n" + "".join("\t".join(map(str, r)) + "\n" for r in rows) + "\\.\n"
+
+
+def write_sql(fleet, measurements, events, statuses, alarms, lots, runs) -> None:
+    out = [r"""-- Responsibility: simulated demo data. GENERATED by scripts/generate_seed.py; do not edit by hand.
+-- Times are minutes relative to today 00:00 in FACTORY_TIME_ZONE, so the data always ends yesterday.
+-- Safe to re-run: it replaces the demo data (and any imports) but keeps users and audit_logs.
+\set ON_ERROR_STOP on
+\set tz 'Asia/Taipei'
+\getenv tz FACTORY_TIME_ZONE
+BEGIN;
+SET LOCAL client_min_messages = warning;
+CREATE FUNCTION pg_temp.at(minutes INT) RETURNS TIMESTAMPTZ LANGUAGE sql STABLE AS
+  $$ SELECT date_trunc('day', now() AT TIME ZONE current_setting('seed.tz')) AT TIME ZONE current_setting('seed.tz')
+            + minutes * INTERVAL '1 minute' $$;
+SELECT set_config('seed.tz', :'tz', true) \g /dev/null
+TRUNCATE lot_equipment_runs, production_lots, products, measurements, alarms, alarm_codes,
+         equipment_status_history, equipment_events, import_rejections, import_batches, equipment RESTART IDENTITY;
+"""]
+    out.append(insert("users", "id, username, display_name, role, is_demo",
+                      [(*u, True) for u in USERS], "\nON CONFLICT DO NOTHING"))
+    out.append(insert("equipment", "id, equipment_code, name, equipment_type, location, temperature_max, vibration_max",
+                      [(m["id"], m["code"], m["name"], m["type"], m["location"], m["temp_max"], m["vib_max"])
+                       for m in fleet]))
+    out.append(insert("alarm_codes", "id, code, name, severity", ALARM_CODES))
+    out.append(insert("products", "id, product_code, name", PRODUCTS))
+
+    def staged(table: str, temp_columns: str, columns: str, select: str, rows: list[tuple]) -> None:
+        names = ", ".join(c.split()[0] for c in temp_columns.split(", "))
+        out.append(f"CREATE TEMP TABLE s ({temp_columns}) ON COMMIT DROP;\n")
+        out.append(copy("s", names, rows))
+        out.append(f"INSERT INTO {table} ({columns}) SELECT {select} FROM s;\nDROP TABLE s;\n")
+
+    staged("equipment_events", "id INT, eq INT, ev TEXT, kind TEXT, hash TEXT, t INT",
+           "id, equipment_id, event_id, event_type, payload_hash, occurred_at, received_at",
+           "id, eq, ev, kind, hash, pg_temp.at(t), pg_temp.at(t)", events)
+    staged("equipment_status_history", "id INT, eq INT, status TEXT, t INT, ev INT",
+           "id, equipment_id, status, started_at, event_id", "id, eq, status, pg_temp.at(t), ev", statuses)
+    staged("alarms", "id INT, eq INT, code INT, status TEXT, ev INT, raised INT, ended INT, "
+                     "ack INT, ack_by INT, clr INT, clr_by INT",
+           "id, equipment_id, alarm_code_id, status, raised_event_id, raised_at, condition_ended_at, "
+           "acknowledged_at, acknowledged_by, cleared_at, cleared_by",
+           "id, eq, code, status, ev, pg_temp.at(raised), pg_temp.at(ended), pg_temp.at(ack), ack_by, "
+           "pg_temp.at(clr), clr_by", alarms)
+    staged("measurements", "eq INT, t INT, temp NUMERIC, vib NUMERIC",
+           "equipment_id, recorded_at, temperature_c, vibration_mm_s", "eq, pg_temp.at(t), temp, vib", measurements)
+    staged("production_lots", "id INT, code TEXT, product INT, qty INT, t INT",
+           "id, lot_code, product_id, quantity, created_at", "id, code, product, qty, pg_temp.at(t)", lots)
+    staged("lot_equipment_runs", "id INT, lot INT, eq INT, step INT, t0 INT, t1 INT, total INT, passed INT",
+           "id, lot_id, equipment_id, step_no, started_at, ended_at, units_total, units_passed",
+           "id, lot, eq, step, pg_temp.at(t0), pg_temp.at(t1), total, passed", runs)
+
+    # Explicit ids were inserted, so move each identity sequence past them.
+    for table in ("users", "equipment", "alarm_codes", "products", "equipment_events", "equipment_status_history",
+                  "alarms", "production_lots", "lot_equipment_runs"):
+        out.append(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT max(id) FROM {table})) "
+                   "\\g /dev/null\n")
+    out.append("COMMIT;\nANALYZE;\n")
+    SEED_SQL.write_text("\n".join(out), encoding="utf-8")
+
+
+def write_samples() -> None:
+    """Fixed dates in the past; the last rows of each file are dirty on purpose."""
+    SAMPLES.mkdir(parents=True, exist_ok=True)
+    files = {
+        "equipment_events.csv": """\
+event_id,equipment_code,event_type,occurred_at,status,alarm_code
+DEMO-0001,ETCH-01,STATUS_CHANGED,2026-01-05T08:00:00+08:00,RUNNING,
+DEMO-0002,ETCH-01,ALARM_RAISED,2026-01-05T09:10:00+08:00,,PRESSURE_LOW
+DEMO-0003,ETCH-01,ALARM_ENDED,2026-01-05T09:25:00+08:00,,PRESSURE_LOW
+DEMO-0004,CMP-02,ALARM_RAISED,2026-01-05T10:00:00+08:00,,VIB_HIGH
+DEMO-0004,CMP-02,ALARM_RAISED,2026-01-05T10:00:00+08:00,,VIB_HIGH
+DEMO-0004,CMP-02,ALARM_RAISED,2026-01-05T11:30:00+08:00,,VIB_HIGH
+DEMO-0005,NOPE-99,STATUS_CHANGED,2026-01-05T12:00:00+08:00,IDLE,
+DEMO-0006,ETCH-01,STATUS_CHANGED,2026-01-05T12:00:00,IDLE,
+DEMO-0007,ETCH-01,STATUS_CHANGED,2026-01-05T12:30:00+08:00,SLEEPING,
+DEMO-0008,DIFF-01,ALARM_ENDED,2026-01-05T13:00:00+08:00,,DOOR_OPEN
+""",
+        "measurements.csv": """\
+equipment_code,recorded_at,temperature_c,vibration_mm_s
+ETCH-01,2026-01-05T08:00:00+08:00,66.20,1.910
+ETCH-01,2026-01-05T09:00:00+08:00,67.05,1.870
+CMP-02,2026-01-05T00:00:00Z,39.10,3.050
+CMP-02,2026-01-05T08:00:00+08:00,39.10,3.050
+ETCH-01,2026-01-05T09:00:00+08:00,99.99,1.870
+ETCH-01,2026-01-05T10:00:00+08:00,hot,1.900
+ETCH-01,2026-01-05T11:00:00+08:00,66.00,-2
+ETCH-01,2199-01-01T00:00:00Z,66.00,1.900
+""",
+        "lot_runs.csv": """\
+lot_code,product_code,quantity,step_no,equipment_code,started_at,ended_at,units_total,units_passed
+LOT-DEMO-1,PMIC-A1,500,1,LITHO-01,2026-01-05T08:00:00+08:00,2026-01-05T11:00:00+08:00,500,495
+LOT-DEMO-1,PMIC-A1,500,2,ETCH-01,2026-01-05T11:20:00+08:00,2026-01-05T14:00:00+08:00,500,488
+LOT-DEMO-1,PMIC-A1,500,3,CVD-01,2026-01-05T14:20:00+08:00,2026-01-05T17:00:00+08:00,500,501
+LOT-DEMO-1,PMIC-A1,500,4,CMP-02,2026-01-05T20:00:00+08:00,2026-01-05T18:00:00+08:00,500,490
+""",
+    }
+    for name, text in files.items():
+        (SAMPLES / name).write_text(text, encoding="utf-8")
 
 
 def main() -> None:
     rng = random.Random(SEED)
-    products = {p[0]: p for p in PRODUCTS}
-
-    import_jobs, lots, wafers, results = [], [], [], []
-    raw_logs, import_events, anomaly_events = [], [], []
-    lot_yields: dict[int, float] = {}
-    wafer_id = 0
-    result_id = 0
-
-    for lot_id, lot_code, product_id, day, fail_rate, excursion in LOTS:
-        _, product_code, _, _, gx, gy = products[product_id]
-        lot_time = BASE_TIME + timedelta(days=day)
-        job_id = lot_id  # one successful import job per lot
-        lot_pass = lot_total = 0
-
-        for wafer_no in range(1, WAFERS_PER_LOT + 1):
-            wafer_id += 1
-            w_time = lot_time + timedelta(minutes=40 * (wafer_no - 1))
-            wafers.append((wafer_id, lot_id, wafer_no, iso(w_time)))
-            dies = simulate_wafer(rng, gx, gy, fail_rate, excursion)
-            w_pass = 0
-            for i, (x, y, code) in enumerate(dies):
-                result_id += 1
-                t = w_time + timedelta(seconds=2 * i)
-                results.append((result_id, wafer_id, x, y, code, BINS[code], code == 1, iso(t)))
-                w_pass += code == 1
-            lot_pass += w_pass
-            lot_total += len(dies)
-            w_yield = round(100 * w_pass / len(dies), 2)
-
-            # Raw tester log (summary lines) for this wafer.
-            raw_logs.append({
-                "lotId": lot_id, "lotCode": lot_code, "waferNo": wafer_no,
-                "importJobId": job_id, "source": "SIM-ATE-01", "format": "ATE_TEXT_V1",
-                "receivedAt": iso(w_time + timedelta(hours=1)),
-                "lines": [
-                    f"{iso(w_time)} START lot={lot_code} wafer={wafer_no:02d} product={product_code}",
-                    f"{iso(w_time)} PROBECARD PC-{product_id:02d} TEMP=25C",
-                    f"{iso(w_time + timedelta(seconds=2 * len(dies)))} END dies={len(dies)} pass={w_pass} yield={w_yield}%",
-                ],
-            })
-            if excursion and wafer_no == 1:
-                anomaly_events.append({
-                    "type": "SPATIAL_PATTERN", "severity": "MEDIUM", "pattern": excursion,
-                    "lotId": lot_id, "lotCode": lot_code, "waferId": wafer_id, "waferNo": wafer_no,
-                    "detectedAt": iso(w_time + timedelta(hours=2)), "detector": "rule:edge-ring-v0",
-                    "message": f"Edge-ring failure cluster on wafer {wafer_no:02d} (yield {w_yield}%)",
-                })
-
-        lot_yield = round(100 * lot_pass / lot_total, 2)
-        lot_yields[lot_id] = lot_yield
-        lots.append((lot_id, lot_code, product_id, job_id, iso(lot_time)))
-        done = lot_time + timedelta(hours=1, minutes=5)
-        import_jobs.append((job_id, f"{lot_code.lower()}_results.csv", "COMPLETED", lot_code, 2,
-                            lot_total, lot_total, 0, None, None, iso(lot_time + timedelta(hours=1)), iso(done)))
-        for i, (stage, msg) in enumerate([
-            ("RECEIVED", "File uploaded"),
-            ("VALIDATED", "Header and permissions OK"),
-            ("ETL_STARTED", "Data service cleaning started"),
-            ("ETL_COMPLETED", f"{lot_total} rows accepted, 0 rejected, yield {lot_yield}%"),
-        ]):
-            import_events.append({
-                "importJobId": job_id, "lotCode": lot_code, "stage": stage, "message": msg,
-                "at": iso(lot_time + timedelta(hours=1, minutes=i)),
-            })
-
-    # Lot-level yield drop anomaly (compare with average of other lots of the same product).
-    for lot_id, lot_code, product_id, _, _, excursion in LOTS:
-        if not excursion:
-            continue
-        peers = [lot_yields[l[0]] for l in LOTS if l[2] == product_id and l[0] != lot_id]
-        baseline = round(sum(peers) / len(peers), 2)
-        anomaly_events.append({
-            "type": "YIELD_DROP", "severity": "HIGH", "lotId": lot_id, "lotCode": lot_code,
-            "detectedAt": iso(BASE_TIME + timedelta(days=dict((l[0], l[3]) for l in LOTS)[lot_id], hours=3)),
-            "detector": "rule:yield-below-baseline-v0",
-            "yield": lot_yields[lot_id], "baselineYield": baseline,
-            "message": f"Lot yield {lot_yields[lot_id]}% vs product baseline {baseline}%",
-        })
-
-    # One failed import (bad header) — no lot created.
-    failed_id = len(LOTS) + 1
-    failed_at = BASE_TIME + timedelta(days=15, hours=1)
-    import_jobs.append((failed_id, "lot-2611-xx_bad_header.csv", "FAILED", None, 2, 0, 0, 0,
-                        "MISSING_COLUMNS", "Missing required column: bin_code",
-                        iso(failed_at), iso(failed_at + timedelta(seconds=3))))
-    for i, (stage, msg) in enumerate([
-        ("RECEIVED", "File uploaded"),
-        ("VALIDATION_FAILED", "Missing required column: bin_code"),
-    ]):
-        import_events.append({"importJobId": failed_id, "lotCode": None, "stage": stage,
-                              "message": msg, "at": iso(failed_at + timedelta(seconds=i))})
-
-    write_sql(import_jobs, lots, wafers, results)
-    write_mongo(raw_logs, import_events, anomaly_events)
-    write_sample_csv(rng)
-
-    print(f"users={len(USERS)} products={len(PRODUCTS)} import_jobs={len(import_jobs)} "
-          f"lots={len(lots)} wafers={len(wafers)} test_results={len(results)}")
-    print(f"raw_logs={len(raw_logs)} import_events={len(import_events)} anomaly_events={len(anomaly_events)}")
-    print("lot yields:", lot_yields)
-
-
-def write_sql(import_jobs, lots, wafers, results) -> None:
-    parts = [
-        "-- GENERATED by scripts/generate_seed.py — do not edit by hand.",
-        "-- Fully synthetic demo data (no real semiconductor or personal data).",
-        "BEGIN;",
-        "",
-        "INSERT INTO users (id, username, display_name, role) VALUES\n"
-        + values_block(USERS) + ";",
-        "",
-        "INSERT INTO products (id, product_code, name, technology, die_grid_x, die_grid_y) VALUES\n"
-        + values_block(PRODUCTS) + ";",
-        "",
-        "INSERT INTO import_jobs (id, file_name, status, lot_code, submitted_by, total_rows, accepted_rows, "
-        "rejected_rows, error_code, error_message, created_at, finished_at) VALUES\n" + values_block(import_jobs) + ";",
-        "",
-        "INSERT INTO lots (id, lot_code, product_id, import_job_id, tested_at) VALUES\n"
-        + values_block(lots) + ";",
-        "",
-        "INSERT INTO wafers (id, lot_id, wafer_no, tested_at) VALUES\n" + values_block(wafers) + ";",
-        "",
-    ]
-    for i in range(0, len(results), 500):
-        parts.append("INSERT INTO test_results (id, wafer_id, die_x, die_y, bin_code, bin_name, passed, tested_at) VALUES\n"
-                     + values_block(results[i:i + 500]) + ";")
-        parts.append("")
-    for table in ("users", "products", "import_jobs", "lots", "wafers", "test_results"):
-        parts.append(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT max(id) FROM {table}));")
-    parts += ["", "COMMIT;", ""]
-    PG_SEED.write_text("\n".join(parts))
-
-
-def write_mongo(raw_logs, import_events, anomaly_events) -> None:
-    def docs(items):
-        # Convert *At ISO strings to Date objects in the shell script.
-        return json.dumps(items, indent=2)
-
-    js = f"""// GENERATED by scripts/generate_seed.py — do not edit by hand.
-// Fully synthetic demo data. Runs once via /docker-entrypoint-initdb.d against MONGO_INITDB_DATABASE.
-function withDates(docs) {{
-  return docs.map(d => {{
-    for (const k of Object.keys(d)) {{
-      if ((k === 'at' || k.endsWith('At')) && typeof d[k] === 'string') d[k] = new Date(d[k]);
-    }}
-    return d;
-  }});
-}}
-
-db.raw_logs.insertMany(withDates({docs(raw_logs)}));
-db.raw_logs.createIndex({{ lotId: 1, waferNo: 1 }});
-
-db.import_events.insertMany(withDates({docs(import_events)}));
-db.import_events.createIndex({{ importJobId: 1, at: 1 }});
-
-db.anomaly_events.insertMany(withDates({docs(anomaly_events)}));
-db.anomaly_events.createIndex({{ lotId: 1, detectedAt: -1 }});
-
-// Filled by CSV imports (no seed rows): rejected rows with reason and raw content.
-db.createCollection('import_rejections');
-db.import_rejections.createIndex({{ importJobId: 1, rowNumber: 1 }});
-"""
-    MONGO_SEED.write_text(js)
-
-
-def write_sample_csv(rng: random.Random) -> None:
-    """A not-yet-imported lot with a few intentionally dirty rows for future ETL tests."""
-    lot_time = BASE_TIME + timedelta(days=16)
-    _, product_code, _, _, gx, gy = PRODUCTS[0]
-    rows = []
-    for i, (x, y, code) in enumerate(simulate_wafer(rng, gx, gy, 0.07, None)):
-        rows.append(["LOT-2611-09", product_code, 1, x, y, code, BINS[code], iso(lot_time + timedelta(seconds=2 * i))])
-    # Dirty rows (documented in README): duplicate die, missing bin, off-wafer coordinate.
-    rows.append(list(rows[0]))
-    rows.append(["LOT-2611-09", product_code, 1, 7, 7, "", "", iso(lot_time)])
-    rows.append(["LOT-2611-09", product_code, 1, 99, 99, 2, "OPEN", iso(lot_time)])
-    SAMPLE_CSV.parent.mkdir(parents=True, exist_ok=True)
-    with SAMPLE_CSV.open("w", newline="") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow(["lot_code", "product_code", "wafer_no", "die_x", "die_y", "bin_code", "bin_name", "tested_at"])
-        w.writerows(rows)
+    fleet = machines()
+    measurements = measurement_rows(rng, fleet)
+    events, statuses, alarms = simulate_events(rng, fleet)
+    lots, runs = simulate_lots(rng, fleet)
+    write_sql(fleet, measurements, events, statuses, alarms, lots, runs)
+    write_samples()
+    print(f"{len(fleet)} machines, {len(measurements)} measurements, {len(events)} events, "
+          f"{len(statuses)} status rows, {len(alarms)} alarms, {len(lots)} lots, {len(runs)} runs")
 
 
 if __name__ == "__main__":

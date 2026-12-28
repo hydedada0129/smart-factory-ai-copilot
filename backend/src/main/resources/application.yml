@@ -1,3 +1,4 @@
+# Responsibility: backend configuration. Secrets come from environment variables only.
 server:
   port: ${BACKEND_PORT:8080}
   tomcat:
@@ -8,16 +9,16 @@ server:
 spring:
   application:
     name: smartfactory-backend
-  # Local development defaults, same values as .env.example. Override via environment variables.
+  # Accounts and passwords have no defaults: a missing one stops startup (see .env.example).
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smartfactory}
-    username: ${POSTGRES_USER:semi}
-    password: ${POSTGRES_PASSWORD:semi_dev_password}
+    username: ${APP_DB_USER}
+    password: ${APP_DB_PASSWORD}
     hikari:
       maximum-pool-size: 5
   data:
     mongodb:
-      uri: mongodb://${MONGO_ROOT_USER:semi}:${MONGO_ROOT_PASSWORD:semi_dev_password}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}?authSource=admin
+      uri: mongodb://${APP_MONGO_USER}:${APP_MONGO_PASSWORD}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}
   servlet:
     multipart:
       max-file-size: 5MB
@@ -30,7 +31,7 @@ spring:
       enabled: false           # we return our own ErrorResponse format (see GlobalExceptionHandler)
 
 smartfactory:
-  version: 0.3.0
+  version: 0.4.0
   # Internal Python ETL service. Only the backend calls it.
   data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}
   data-service-connect-timeout: 3s

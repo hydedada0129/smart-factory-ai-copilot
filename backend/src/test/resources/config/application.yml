@@ -1,0 +1,9 @@
+# Responsibility: lets tests that need no database start without a .env.
+# These placeholders cannot log in anywhere; database tests use the real environment variables.
+spring:
+  datasource:
+    username: ${APP_DB_USER:not-set}
+    password: ${APP_DB_PASSWORD:not-set}
+  data:
+    mongodb:
+      uri: mongodb://${APP_MONGO_USER:not-set}:${APP_MONGO_PASSWORD:not-set}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}

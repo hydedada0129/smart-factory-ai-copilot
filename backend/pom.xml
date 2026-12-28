@@ -13,9 +13,9 @@
 
     <groupId>com.smartfactory</groupId>
     <artifactId>backend</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
     <name>smartfactory-backend</name>
-    <description>Smart Factory AI Copilot API gateway: auth, import validation, dashboard APIs</description>
+    <description>Smart Factory AI Copilot API: equipment, alarms, measurements, lots and imports</description>
 
     <properties>
         <java.version>21</java.version>

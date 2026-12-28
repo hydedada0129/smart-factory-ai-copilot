@@ -1,6 +1,5 @@
 """Cleaning rules: structural errors reject the file, row errors reject only that row."""
 
-from pathlib import Path
 
 import pytest
 
@@ -8,7 +7,6 @@ from app.etl import ProductGrid, StructuralError, clean_csv
 
 PRODUCTS = {"SI-PMIC-A1": ProductGrid(14, 14), "SI-MCU-B2": ProductGrid(12, 12)}
 HEADER = "lot_code,product_code,wafer_no,die_x,die_y,bin_code,bin_name,tested_at"
-SAMPLE = Path(__file__).resolve().parents[2] / "data" / "sample" / "test_results_sample.csv"
 
 
 def csv(*rows: str, header: str = HEADER) -> str:
@@ -129,15 +127,3 @@ def test_rejected_row_keeps_the_raw_content():
 def test_all_rows_rejected_is_not_a_structural_error():
     result = clean_csv(csv(row(wafer="0"), row(x="99")), PRODUCTS)
     assert result.accepted == [] and len(result.rejected) == 2
-
-
-# ---------------------------------------------------------------- the repository's sample file
-
-def test_sample_csv_has_exactly_the_three_documented_dirty_rows():
-    result = clean_csv(SAMPLE.read_text(), PRODUCTS)
-
-    assert result.lot_code == "LOT-2611-09"
-    assert result.total_rows == 159
-    assert len(result.accepted) == 156
-    assert reasons(result) == [(158, "DUPLICATE_DIE"), (159, "MISSING_BIN"), (160, "COORDINATE_OUT_OF_RANGE")]
-    assert result.rejected_summary == {"COORDINATE_OUT_OF_RANGE": 1, "DUPLICATE_DIE": 1, "MISSING_BIN": 1}
