@@ -1,4 +1,4 @@
--- SemiInsight PostgreSQL schema (Day 1 skeleton).
+-- Smart Factory AI Copilot PostgreSQL schema (Day 1 skeleton).
 -- Structured, query-friendly results. Raw logs/events live in MongoDB.
 
 CREATE TABLE users (

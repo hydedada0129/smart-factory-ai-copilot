@@ -7,17 +7,17 @@ server:
 
 spring:
   application:
-    name: semiinsight-backend
+    name: smartfactory-backend
   # Local development defaults, same values as .env.example. Override via environment variables.
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:semiinsight}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smartfactory}
     username: ${POSTGRES_USER:semi}
     password: ${POSTGRES_PASSWORD:semi_dev_password}
     hikari:
       maximum-pool-size: 5
   data:
     mongodb:
-      uri: mongodb://${MONGO_ROOT_USER:semi}:${MONGO_ROOT_PASSWORD:semi_dev_password}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:semiinsight}?authSource=admin
+      uri: mongodb://${MONGO_ROOT_USER:semi}:${MONGO_ROOT_PASSWORD:semi_dev_password}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_DB:smartfactory}?authSource=admin
   servlet:
     multipart:
       max-file-size: 5MB
@@ -29,7 +29,7 @@ spring:
     problemdetails:
       enabled: false           # we return our own ErrorResponse format (see GlobalExceptionHandler)
 
-semiinsight:
+smartfactory:
   version: 0.3.0
   # Internal Python ETL service. Only the backend calls it.
   data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}

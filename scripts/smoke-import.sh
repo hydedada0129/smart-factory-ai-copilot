@@ -10,9 +10,9 @@ SAMPLE="$ROOT/data/sample/test_results_sample.csv"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail=0
 
-psql_q() { docker exec semiinsight-postgres psql -U "${POSTGRES_USER:-semi}" -d "${POSTGRES_DB:-semiinsight}" -tAc "$1"; }
-mongo_q() { docker exec semiinsight-mongo mongosh -u "${MONGO_ROOT_USER:-semi}" -p "${MONGO_ROOT_PASSWORD:-semi_dev_password}" \
-              --authenticationDatabase admin "${MONGO_DB:-semiinsight}" --quiet --eval "$1"; }
+psql_q() { docker exec smartfactory-postgres psql -U "${POSTGRES_USER:-semi}" -d "${POSTGRES_DB:-smartfactory}" -tAc "$1"; }
+mongo_q() { docker exec smartfactory-mongo mongosh -u "${MONGO_ROOT_USER:-semi}" -p "${MONGO_ROOT_PASSWORD:-semi_dev_password}" \
+              --authenticationDatabase admin "${MONGO_DB:-smartfactory}" --quiet --eval "$1"; }
 upload() { curl -s -o "$TMP/body.json" -w '%{http_code}' -F "file=@$1" "$BASE/api/imports"; }
 field() { python3 -c "import json,sys; d=json.load(open('$TMP/body.json')); print(eval(sys.argv[1]))" "$1"; }
 check() { # description expected actual

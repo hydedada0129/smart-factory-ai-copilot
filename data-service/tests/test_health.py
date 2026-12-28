@@ -10,5 +10,5 @@ def test_health_returns_up():
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "UP"
-    assert body["service"] == "semiinsight-data-service"
+    assert body["service"] == "smartfactory-data-service"
     assert "pandas" in body

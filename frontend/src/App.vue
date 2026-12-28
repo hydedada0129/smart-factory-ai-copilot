@@ -68,7 +68,7 @@ onMounted(async () => {
 
 <template>
   <header class="topbar">
-    <h1>SemiInsight</h1>
+    <h1>Smart Factory AI Copilot</h1>
     <span class="tag">Semiconductor yield analytics</span>
     <ServiceStatus class="health" name="Backend" :status="health" />
   </header>
