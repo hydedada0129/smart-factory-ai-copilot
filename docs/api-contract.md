@@ -20,6 +20,10 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `GET /api/equipment` | Any user | Every machine with its alarm limits, current `status` and `statusSince` |
 | `GET /api/equipment/{id}/status-history?from=&to=` | Any user | `periods` of `{status, startedAt, endedAt}`; `endedAt` is null for the current one |
 | `GET /api/equipment/{id}/measurements?from=&to=` | Any user | `points` of `{at, temperatureC, vibrationMmS}` plus the machine's limits |
+| `GET /api/alarms?equipmentId=&status=&severity=&from=&to=&page=0&size=50` | Any user | Page of alarms, newest first. Without dates it searches all time |
+| `POST /api/alarms/{id}/acknowledge` | Engineer, admin | The updated alarm |
+| `POST /api/alarms/{id}/clear` `{note}` (optional) | Engineer, admin | The updated alarm |
+| `GET /api/dashboard/alarm-pareto?groupBy=CODE&from=&to=` | Any user | `{total, items: [{key, label, count, cumulativePercent}]}`, most first; `groupBy` is `CODE` or `EQUIPMENT` |
 | `GET /api/audit-logs?page=0&size=50` | Admin | `{items, page, size, total}`, newest first; `size` up to 200 |
 
 ## Dates and times
@@ -28,6 +32,13 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
   last 30 days; the maximum is 92. `FACTORY_TIME_ZONE` changes the zone.
 - Times in responses are UTC, e.g. `2026-01-04T16:00:00Z` is midnight on 5 January in the factory.
 - A status period that began before `from` is returned with its real start time.
+
+## Alarms
+
+- `status` is what people did: `RAISED`, `ACKNOWLEDGED`, `CLEARED`. `conditionEndedAt` is what the machine
+  reported; null means the problem is still there. `severity` is `WARNING` or `CRITICAL`.
+- Steps cannot be skipped or repeated. If two people act at once, one gets the alarm and the other 409.
+- Both actions are written to the audit log.
 
 ## Errors
 
@@ -46,4 +57,8 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `INVALID_DATE`, `INVALID_DATE_RANGE`, `DATE_RANGE_TOO_LONG` | 400 | Unreadable or absurd date, reversed range, more than 92 days |
 | `INVALID_PARAMETER` | 400 | Wrong type, e.g. a machine id that is not a number |
 | `TOO_MANY_POINTS` | 400 | More than 5,000 measurements in the range |
-| `NOT_FOUND` | 404 | No such machine |
+| `INVALID_NOTE` | 400 | Note longer than 500 characters, or not plain text |
+| `NOT_FOUND` | 404 | No such machine or alarm |
+| `ALARM_NOT_RAISED` | 409 | Acknowledging an alarm that is not `RAISED` |
+| `ALARM_NOT_ACKNOWLEDGED` | 409 | Clearing an alarm that is not `ACKNOWLEDGED` |
+| `ALARM_CONDITION_ACTIVE` | 409 | Clearing an alarm while the machine still reports the problem |

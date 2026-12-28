@@ -229,7 +229,8 @@ class AuthApiTest {
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"{}", "not json", "[]", "{\"username\":\"viewer\"}"}, delimiter = ';')
+    @CsvSource(value = {"{}", "not json", "[]", "{\"username\":\"viewer\"}",
+            "{\"username\":\"a\\u0000b\",\"password\":\"x\"}"}, delimiter = ';')
     void badLoginBodiesAre400(String body) throws Exception {
         assertThat(send(withCsrf(post("/api/auth/login")).contentType(MediaType.APPLICATION_JSON).content(body))
                 .getStatus()).isEqualTo(400);

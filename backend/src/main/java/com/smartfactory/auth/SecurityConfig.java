@@ -36,7 +36,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/equipment", "/api/equipment/*/status-history",
-                                "/api/equipment/*/measurements").hasAnyRole(EVERY_ROLE)
+                                "/api/equipment/*/measurements", "/api/alarms", "/api/dashboard/alarm-pareto")
+                        .hasAnyRole(EVERY_ROLE)
+                        .requestMatchers(HttpMethod.POST, "/api/alarms/*/acknowledge", "/api/alarms/*/clear")
+                        .hasAnyRole(Role.ENGINEER.name(), Role.ADMIN.name())
                         .requestMatchers(HttpMethod.GET, "/api/audit-logs").hasRole(Role.ADMIN.name())
                         .anyRequest().denyAll())
                 .addFilterBefore(new SessionCookieFilter(tokens, auth), AnonymousAuthenticationFilter.class)

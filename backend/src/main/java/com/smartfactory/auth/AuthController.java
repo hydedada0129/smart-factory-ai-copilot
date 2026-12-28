@@ -54,6 +54,7 @@ public class AuthController {
     @PostMapping("/login")
     public UserView login(@RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
         if (body.username() == null || body.username().isBlank() || body.username().length() > MAX_USERNAME_LENGTH
+                || body.username().indexOf('\0') >= 0   // PostgreSQL cannot store or compare this character
                 || body.password() == null || body.password().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BODY", "username and password are required");
         }

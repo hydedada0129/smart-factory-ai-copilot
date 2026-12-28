@@ -6,7 +6,7 @@ A later phase adds questions in plain language, answered through safe read-only 
 All data is simulated. Built from [SemiInsight](https://github.com/hydedada0129/semi-insight)
 (Spring Boot, Python ETL, PostgreSQL, MongoDB, Vue 3).
 
-> **Work in progress.** The database, login and the equipment APIs work. Alarms, lots, the import flow
+> **Work in progress.** The database, login, equipment and alarm APIs work. Lots, the import flow
 > and the screens are being rebuilt stage by stage, so the web page does not show data yet.
 
 ## Run what works today
