@@ -1,9 +1,60 @@
-# Responsibility: local PostgreSQL and MongoDB. Not a production deployment.
+# Responsibility: the whole system on one computer: web page, backend, cleaning service and both databases.
+# Not a production deployment: there is no HTTPS.
 # Secrets come from .env (scripts/init-env.sh); a missing one stops startup instead of using a default.
-# Ports are published on 127.0.0.1 only.
+# Ports are published on 127.0.0.1 only. The backend and the cleaning service publish none.
 name: smartfactory
 
+# The three apps cannot change their own files, gain rights, or use any special right of root.
+x-locked-down: &locked-down
+  read_only: true
+  tmpfs: ["/tmp:size=128m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
+  frontend:
+    <<: *locked-down
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
+    networks: [web]
+    depends_on:
+      backend: {condition: service_healthy}
+
+  backend:
+    <<: *locked-down
+    build: ./backend
+    # Named one by one: the backend never receives the databases' owner passwords.
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?run scripts/init-env.sh}
+      APP_DB_USER: ${APP_DB_USER:?run scripts/init-env.sh}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/init-env.sh}
+      MONGO_HOST: mongo
+      MONGO_DB: ${MONGO_DB:?run scripts/init-env.sh}
+      APP_MONGO_USER: ${APP_MONGO_USER:?run scripts/init-env.sh}
+      APP_MONGO_PASSWORD: ${APP_MONGO_PASSWORD:?run scripts/init-env.sh}
+      DATA_SERVICE_URL: http://data-service:8000
+      JWT_SECRET: ${JWT_SECRET:?run scripts/init-env.sh}
+      FACTORY_TIME_ZONE: ${FACTORY_TIME_ZONE:-Asia/Taipei}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+      DEMO_ENGINEER_PASSWORD: ${DEMO_ENGINEER_PASSWORD:-}
+      DEMO_ENGINEER2_PASSWORD: ${DEMO_ENGINEER2_PASSWORD:-}
+      DEMO_VIEWER_PASSWORD: ${DEMO_VIEWER_PASSWORD:-}
+      # Take the visitor's address from the web server. Safe only because nothing else can reach this container.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+    networks: [web, cleaning, data]
+    depends_on:
+      postgres: {condition: service_healthy}
+      mongo: {condition: service_healthy}
+      data-service: {condition: service_healthy}
+
+  data-service:
+    <<: *locked-down
+    build: ./data-service
+    networks: [cleaning]
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -15,6 +66,7 @@ services:
       FACTORY_TIME_ZONE: ${FACTORY_TIME_ZONE:-Asia/Taipei}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    networks: [data]
     volumes:
       - pg_data:/var/lib/postgresql/data
       # Runs only on first start (empty volume): schema, app account, seed.
@@ -36,6 +88,7 @@ services:
       APP_MONGO_PASSWORD: ${APP_MONGO_PASSWORD:?run scripts/init-env.sh}
     ports:
       - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+    networks: [data]
     volumes:
       - mongo_data:/data/db
       - ./db/mongo/init:/docker-entrypoint-initdb.d:ro
@@ -44,6 +97,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+networks:
+  web:
+  data:
+  # Only the backend and the cleaning service, with no way out to the internet.
+  cleaning:
+    internal: true
 
 volumes:
   pg_data:

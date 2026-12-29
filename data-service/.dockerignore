@@ -1,0 +1,5 @@
+# Responsibility: keeps tests and local tools out of the image.
+tests
+.venv
+.pytest_cache
+**/__pycache__

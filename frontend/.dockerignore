@@ -1,0 +1,4 @@
+# Responsibility: keeps local builds and tools out of the image.
+node_modules
+dist
+*.local
