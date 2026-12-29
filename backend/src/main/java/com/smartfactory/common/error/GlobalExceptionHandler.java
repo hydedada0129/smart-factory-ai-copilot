@@ -1,3 +1,4 @@
+/* Responsibility: turns every exception into the shared error format, without internal details. */
 package com.smartfactory.common.error;
 
 import java.time.LocalDate;
@@ -21,7 +22,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-/** Maps exceptions to the shared ErrorResponse JSON so clients never see Spring's default error page. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 

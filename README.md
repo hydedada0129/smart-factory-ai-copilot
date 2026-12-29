@@ -1,13 +1,25 @@
 # Smart Factory AI Copilot
 
-Factory equipment monitoring: machines, sensor measurements, alarms and production lot traceability.
-A later phase adds questions in plain language, answered through safe read-only database queries.
+A web app for factory engineers: which machines have problems, how those problems affected production, and who dealt
+with them. The next phase lets engineers ask such questions in plain language.
 
-All data is simulated. Built from [SemiInsight](https://github.com/hydedada0129/semi-insight)
-(Spring Boot, Python ETL, PostgreSQL, MongoDB, Vue 3).
+![Dashboard: machine status, daily yield, alarm causes and the machines with the most alarms](docs/images/dashboard.png)
 
-> **Work in progress.** Login, dashboard, equipment, alarms, lot trace, CSV import and audit log work.
-> A full README with the architecture comes at the end of this phase.
+- **Monitor** 20 machines: status, temperature and vibration against their limits
+- **Work through alarms**: acknowledge, then clear with a note; two people can never handle the same alarm twice
+- **Trace a lot** through every machine, with the alarms that were active while it ran
+- **Import CSV files** with row-by-row checks, a reason for every rejected row, and safe repeats
+- **Three roles** and an audit log that the app itself cannot change
+
+**All data is simulated**, and the link between machine faults and lower yield is built into it on purpose.
+
+| | |
+|---|---|
+| Works today | Everything above |
+| Next, not built yet | [Questions in plain language](#next-phase-questions-in-plain-language), then an MCP server |
+
+Built from [SemiInsight](https://github.com/hydedada0129/semi-insight), a wafer yield dashboard. The first commit is its
+unmodified copy, so the history shows what changed.
 
 ## Run it
 
@@ -38,7 +50,78 @@ Prove the setup:
 ```bash
 scripts/check-db.sh           # constraints and account permissions, on freshly loaded data
 scripts/check-containers.sh   # no root, no writable files, separated networks, no faked addresses
+set -a; . ./.env; set +a
+scripts/check_security.py     # attacks the running app: roles, other people's data, forged sessions, flooding
 ```
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B[Browser] -->|"localhost:5173"| W["Web server (nginx)<br/>Vue 3 + TypeScript page"]
+    W -->|/api| A["Backend<br/>Spring Boot 3.5, Java 21"]
+    A -->|check CSV rows| D["Cleaning service<br/>Python, pandas"]
+    A -->|factory data, users, audit log| P[(PostgreSQL)]
+    A -->|original files, import steps| M[(MongoDB)]
+```
+
+- **The backend is the only part that touches a database.** It is split into controller (HTTP), service (rules) and
+  repository (SQL) for each topic: `equipment`, `measurement`, `alarm`, `lot`, `dashboard`, `imports`, `auth`, `audit`.
+- **The cleaning service only judges text.** It gets a CSV file and returns good and bad rows. It has no database access
+  and no way to the internet.
+- **The web page has no charting or routing library**; its charts are plain SVG.
+
+### How data flows
+
+**Import.** An engineer uploads a file → the backend reserves it, so the same file cannot run twice → the original goes to
+MongoDB → the cleaning service checks every row → in one transaction, the backend applies the factory rules, stores
+good rows, keeps rejected ones with their reason, and writes the audit log. If anything fails, no factory data is stored.
+
+**Reading.** The page asks the backend → the session cookie is checked → the user and role are read from the database →
+the role is checked → one SQL query answers. Days are always factory days (Asia/Taipei); times are stored in UTC.
+
+### Main tables
+
+| Table | One row is |
+|---|---|
+| `equipment` | One machine and its alarm limits |
+| `measurements` | One machine's temperature and vibration at one time |
+| `equipment_events` | One message from a machine; repeats are recognised here |
+| `equipment_status_history` | The moment a machine changed to running, idle, down or maintenance |
+| `alarms` | One alarm from raised to cleared, and who handled it |
+| `production_lots`, `lot_equipment_runs` | One lot; one lot on one machine, with units produced and passed |
+| `import_batches`, `import_rejections` | One uploaded file; one refused row |
+| `users`, `audit_logs` | One account; one action, which can never be edited |
+
+## What each API is for
+
+| API | Question it answers |
+|---|---|
+| `GET /api/equipment` | What are my machines doing right now? |
+| `GET /api/equipment/{id}/status-history`, `/measurements` | What happened on this machine? |
+| `GET /api/alarms`, `POST …/acknowledge`, `POST …/clear` | What needs attention, and who is on it? |
+| `GET /api/dashboard/alarm-pareto` | Which cause, or which machine, gives the most alarms? |
+| `GET /api/dashboard/yield-trend` | How good was production each day? |
+| `GET /api/lots`, `/api/lots/{code}/trace` | Where was this lot, and what went wrong there? |
+| `POST /api/imports`, `GET /api/imports` | Take in this file; what became of it? |
+| `GET /api/audit-logs` | Who did what? (admins) |
+| `/api/auth/…`, `GET /api/health` | Login and logout; is the system up? |
+
+Parameters, answers, roles and error codes: [docs/api-contract.md](docs/api-contract.md).
+
+## Decisions worth knowing
+
+- **Late machine events are kept but never change the current status.** Machines buffer events when the network drops, so
+  refusing them would leave holes in the history.
+- **A second, different value for the same reading is refused, not overwritten.** Nobody can know which one is right.
+- **An alarm cannot be cleared while the machine still reports the problem.** The database enforces it, not just the code.
+- **Yield always comes from summed units**, never from averaged percentages.
+- **The session is a cookie that page scripts cannot read**, valid for 15 minutes without activity and 8 hours at most.
+
+The reasons are in [docs/data-rules.md](docs/data-rules.md); risks, evidence and known limits in
+[docs/security.md](docs/security.md).
+
+![Lot trace: yield fell to 82.67 % on the machine with an active vibration alarm](docs/images/lot-trace.png)
 
 ## Develop
 
@@ -75,7 +158,32 @@ And the web page, in a third terminal (Node.js 20.19 or newer):
 cd frontend && npm ci && npm run dev
 ```
 
-With backend and cleaning service running, `scripts/smoke_import.py` checks the whole import path. It adds a little demo data.
+With backend and cleaning service running, `scripts/smoke_import.py` checks the whole import path. It adds a little
+demo data.
 
-Endpoints and error codes are in [docs/api-contract.md](docs/api-contract.md), import rules in
-[docs/data-rules.md](docs/data-rules.md).
+## Next phase: questions in plain language
+
+**Not built yet.** This is the design.
+
+```mermaid
+flowchart LR
+    Q["Which machine had the<br/>most alarms yesterday?"] --> A[Backend]
+    A -->|question + table descriptions| G[Gemini Flash-Lite]
+    G -->|proposed SQL + chart type| V{Checks}
+    V -->|refused| X[Explain why]
+    V -->|allowed| R[(Read-only account)]
+    R --> C[Answer, chart and the SQL used]
+```
+
+The model only proposes a query; it never gets access to the database. Two independent layers protect the data:
+
+1. **Checks in the backend:** a SQL parser accepts exactly one `SELECT` on the factory tables. Accounts, audit log and
+   imports are off limits. A row limit and a time limit are added.
+2. **A separate database account** that can only read those same tables, so a mistake in the first layer still cannot
+   change or reveal anything.
+
+Every answer shows its SQL, each user gets a quota, and only table descriptions and the question go to the model.
+The existing APIs provide known answers to test against: `alarm-pareto` already answers the question above.
+
+The **MCP server** comes after that. It will call the backend's API like any other client, so the same roles and checks
+apply.

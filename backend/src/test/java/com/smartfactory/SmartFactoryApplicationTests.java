@@ -1,3 +1,4 @@
+/* Responsibility: proves the application starts with the configuration in the repository. */
 package com.smartfactory;
 
 import org.junit.jupiter.api.Test;

@@ -1,3 +1,4 @@
+/* Responsibility: the one exception services throw for errors the client should see. */
 package com.smartfactory.common.error;
 
 import org.springframework.http.HttpStatus;

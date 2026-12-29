@@ -1,6 +1,6 @@
 # API contract
 
-Rebuilt stage by stage; only what is listed here exists. Everything else answers 401 without a session and
+Everything not listed here answers 401 without a session and
 403 with one.
 
 ## Sessions and CSRF
@@ -95,6 +95,6 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `NO_VALID_ROWS` | 400 | Every row was rejected |
 | `FILE_ALREADY_IMPORTED`, `IMPORT_IN_PROGRESS` | 409 | Same file as an earlier or running import |
 | `ANOTHER_IMPORT_RUNNING` | 409 | Your previous upload has not finished |
-| `FILE_TOO_LARGE` | 413 | Over 5 MB |
+| `FILE_TOO_LARGE` | 413 | File over 5 MB, or any other request over 64 KB |
 | `IMPORT_ERROR` | 500 | Unexpected failure; nothing was stored |
-| `CLEANING_UNAVAILABLE`, `IMPORTS_BUSY` | 503 | Try again later |
+| `CLEANING_UNAVAILABLE`, `IMPORTS_BUSY`, `BACKEND_UNAVAILABLE` | 503 | Try again later |
