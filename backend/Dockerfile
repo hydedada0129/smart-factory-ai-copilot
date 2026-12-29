@@ -7,6 +7,8 @@ COPY src src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q -DskipTests package && mv target/backend-*.jar /app.jar
 
 FROM eclipse-temurin:21-jre-alpine
+# Security fixes released after the base image was built.
+RUN apk upgrade --no-cache
 COPY --from=build /app.jar /app/app.jar
 USER 10001:10001
 EXPOSE 8080

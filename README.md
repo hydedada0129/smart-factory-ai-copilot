@@ -31,6 +31,8 @@ docker compose down -v && DEMO_MODE=true docker compose up -d --wait
 Tested in Chromium, which accepts the secure session cookie on `localhost` without HTTPS; other browsers may refuse
 it and then return to the login page. A real deployment needs HTTPS in front.
 
+Rebuild now and then to pick up security fixes: `docker compose build --pull --no-cache`.
+
 Prove the setup:
 
 ```bash
@@ -73,7 +75,7 @@ And the web page, in a third terminal (Node.js 20.19 or newer):
 cd frontend && npm ci && npm run dev
 ```
 
-With both running, `scripts/smoke_import.py` checks the whole import path. It adds a little demo data.
+With backend and cleaning service running, `scripts/smoke_import.py` checks the whole import path. It adds a little demo data.
 
 Endpoints and error codes are in [docs/api-contract.md](docs/api-contract.md), import rules in
 [docs/data-rules.md](docs/data-rules.md).
