@@ -44,6 +44,10 @@ smartfactory:
       engineer: ${DEMO_ENGINEER_PASSWORD:}
       engineer2: ${DEMO_ENGINEER2_PASSWORD:}
       viewer: ${DEMO_VIEWER_PASSWORD:}
+  # Runs SQL proposed by the AI. Can only read the views in schema "ai".
+  ai:
+    db-user: ${AI_DB_USER}
+    db-password: ${AI_DB_PASSWORD}
   # Internal Python ETL service. Only the backend calls it.
   data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}
   data-service-connect-timeout: 3s

@@ -30,6 +30,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?run scripts/init-env.sh}
       APP_DB_USER: ${APP_DB_USER:?run scripts/init-env.sh}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/init-env.sh}
+      AI_DB_USER: ${AI_DB_USER:?run scripts/init-env.sh}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?run scripts/init-env.sh}
       MONGO_HOST: mongo
       MONGO_DB: ${MONGO_DB:?run scripts/init-env.sh}
       APP_MONGO_USER: ${APP_MONGO_USER:?run scripts/init-env.sh}
@@ -63,13 +65,15 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh}
       APP_DB_USER: ${APP_DB_USER:?run scripts/init-env.sh}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/init-env.sh}
+      AI_DB_USER: ${AI_DB_USER:?run scripts/init-env.sh}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?run scripts/init-env.sh}
       FACTORY_TIME_ZONE: ${FACTORY_TIME_ZONE:-Asia/Taipei}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     networks: [data]
     volumes:
       - pg_data:/var/lib/postgresql/data
-      # Runs only on first start (empty volume): schema, app account, seed.
+      # Runs only on first start (empty volume): schema, accounts, seed, AI views.
       - ./db/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # Over TCP: the temporary server used during init listens on the socket only.

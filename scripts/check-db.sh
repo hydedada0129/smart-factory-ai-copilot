@@ -11,6 +11,8 @@ fail=0
 owner() { docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 app() { docker compose exec -T -e PGPASSWORD="$APP_DB_PASSWORD" postgres \
           psql -h 127.0.0.1 -U "$APP_DB_USER" -d "$POSTGRES_DB" -tA -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
+ai() { docker compose exec -T -e PGPASSWORD="$AI_DB_PASSWORD" postgres \
+         psql -h 127.0.0.1 -U "$AI_DB_USER" -d "$POSTGRES_DB" -tA -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 mongo() { docker compose exec -T mongo mongosh --quiet "mongodb://$APP_MONGO_USER:$APP_MONGO_PASSWORD@127.0.0.1/$MONGO_DB" --eval "$1" 2>&1; }
 equals() { if [ "$2" = "$3" ]; then echo "OK    $1: $3"; else echo "FAIL  $1: expected '$2', got '$3'"; fail=1; fi; }
 refused() { # description, expected message, output
@@ -92,6 +94,25 @@ refused "cannot edit audit_logs" "permission denied" "$(app "UPDATE audit_logs S
 refused "cannot delete audit_logs" "permission denied" "$(app 'DELETE FROM audit_logs')"
 refused "cannot truncate audit_logs" "permission denied" "$(app 'TRUNCATE audit_logs')"
 equals "is not a superuser" f "$(app 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user')"
+
+echo "== AI PostgreSQL account"
+equals "most alarms yesterday" CVD-02 "$(ai 'SELECT equipment_code FROM alarms WHERE raised_day = CURRENT_DATE - 1
+  GROUP BY 1 ORDER BY count(*) DESC LIMIT 1' | tail -1)"
+equals "readable tables and views" "ai.alarms ai.equipment ai.lot_runs ai.measurements ai.status_history" "$(owner "
+  SELECT string_agg(n.nspname || '.' || c.relname, ' ' ORDER BY n.nspname, c.relname) FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+    AND has_schema_privilege('$AI_DB_USER', n.oid, 'USAGE') AND has_any_column_privilege('$AI_DB_USER', c.oid, 'SELECT')")"
+equals "columns about people, notes or imports" 0 "$(owner "SELECT count(*) FROM information_schema.columns
+  WHERE table_schema = 'ai' AND column_name ~ '(user|_by|note|import|password)'")"
+refused "cannot read accounts" "permission denied" "$(ai 'SELECT * FROM public.users')"
+refused "cannot read the audit log" "permission denied" "$(ai 'SELECT * FROM public.audit_logs')"
+refused "cannot write, even after switching read-only off" "permission denied" "$(ai "SET transaction_read_only = off;
+  DELETE FROM public.alarms")"
+refused "cannot create a temporary table" "permission denied" "$(ai "SET transaction_read_only = off;
+  CREATE TEMP TABLE x (id INT)")"
+refused "slow queries are stopped" "statement timeout" "$(ai 'SELECT pg_sleep(10)')"
+equals "is not a superuser" f "$(ai 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user')"
 
 echo "== backend MongoDB account"
 equals "can read" true "$(mongo 'db.raw_files.countDocuments() >= 0')"

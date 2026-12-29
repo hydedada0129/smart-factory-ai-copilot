@@ -16,7 +16,7 @@ with them. The next phase lets engineers ask such questions in plain language.
 | | |
 |---|---|
 | Works today | Everything above |
-| Next, not built yet | [Questions in plain language](#next-phase-questions-in-plain-language), then an MCP server |
+| Next, in progress | [Questions in plain language](#next-phase-questions-in-plain-language), then an MCP server |
 
 Built from [SemiInsight](https://github.com/hydedada0129/semi-insight), a wafer yield dashboard. The first commit is its
 unmodified copy, so the history shows what changed.
@@ -39,6 +39,9 @@ deletes everything in both databases):
 ```bash
 docker compose down -v && DEMO_MODE=true docker compose up -d --wait
 ```
+
+After updating the code, run `scripts/init-env.sh` again (it only adds missing settings) and reload the demo data as
+above, because the database is set up only on its first start.
 
 Tested in Chromium, which accepts the secure session cookie on `localhost` without HTTPS; other browsers may refuse
 it and then return to the login page. A real deployment needs HTTPS in front.
@@ -163,7 +166,7 @@ demo data.
 
 ## Next phase: questions in plain language
 
-**Not built yet.** This is the design.
+**In progress.** The two safety layers are built and tested; the connection to the AI and the page are not built yet.
 
 ```mermaid
 flowchart LR
@@ -177,10 +180,12 @@ flowchart LR
 
 The model only proposes a query; it never gets access to the database. Two independent layers protect the data:
 
-1. **Checks in the backend:** a SQL parser accepts exactly one `SELECT` on the factory tables. Accounts, audit log and
-   imports are off limits. A row limit and a time limit are added.
-2. **A separate database account** that can only read those same tables, so a mistake in the first layer still cannot
-   change or reveal anything.
+1. **Checks in the backend:** exactly one `SELECT` on five views of the factory data. Everything not explicitly allowed is
+   refused. A row limit and a time limit are added.
+2. **A separate database account** that can only read those five views, so a mistake in the first layer still cannot
+   change anything or reveal accounts, notes or the audit log.
+
+Details and proof: [docs/ai-safety.md](docs/ai-safety.md).
 
 Every answer shows its SQL, each user gets a quota, and only table descriptions and the question go to the model.
 The existing APIs provide known answers to test against: `alarm-pareto` already answers the question above.

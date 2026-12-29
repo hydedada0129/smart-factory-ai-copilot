@@ -25,6 +25,7 @@
         <jackson-bom.version>2.21.10</jackson-bom.version>
         <postgresql.version>42.7.15</postgresql.version>
         <log4j2.version>2.25.5</log4j2.version>
+        <jsqlparser.version>5.4</jsqlparser.version>
     </properties>
 
     <dependencies>
@@ -56,6 +57,12 @@
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
+        <!-- Reads SQL proposed by the AI so that it can be checked before it runs. -->
+        <dependency>
+            <groupId>com.github.jsqlparser</groupId>
+            <artifactId>jsqlparser</artifactId>
+            <version>${jsqlparser.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
