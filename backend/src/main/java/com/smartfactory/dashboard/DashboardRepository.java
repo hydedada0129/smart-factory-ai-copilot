@@ -3,6 +3,8 @@
  */
 package com.smartfactory.dashboard;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,6 +16,9 @@ import com.smartfactory.common.FactoryCalendar.Period;
 public class DashboardRepository {
 
     public record AlarmCount(String key, String label, long count) {
+    }
+
+    public record DayUnits(LocalDate date, int runs, long unitsTotal, long unitsPassed) {
     }
 
     private final JdbcClient jdbc;
@@ -42,6 +47,22 @@ public class DashboardRepository {
                 .param("start", raisedIn.sqlStart())
                 .param("end", raisedIn.sqlEnd())
                 .query((rs, i) -> new AlarmCount(rs.getString("key"), rs.getString("label"), rs.getLong("alarms")))
+                .list();
+    }
+
+    /** Only days with at least one finished run, oldest first. A run counts on the factory day it ended. */
+    public List<DayUnits> unitsPerDay(Period endedIn, ZoneId zone) {
+        return jdbc.sql("""
+                SELECT CAST(ended_at AT TIME ZONE :zone AS date) AS day, count(*) AS runs,
+                       sum(units_total) AS units_total, sum(units_passed) AS units_passed
+                FROM lot_equipment_runs WHERE ended_at >= :start AND ended_at < :end
+                GROUP BY day ORDER BY day
+                """)
+                .param("zone", zone.getId())
+                .param("start", endedIn.sqlStart())
+                .param("end", endedIn.sqlEnd())
+                .query((rs, i) -> new DayUnits(rs.getObject("day", LocalDate.class), rs.getInt("runs"),
+                        rs.getLong("units_total"), rs.getLong("units_passed")))
                 .list();
     }
 }

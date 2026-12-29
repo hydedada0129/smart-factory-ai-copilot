@@ -24,6 +24,9 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `POST /api/alarms/{id}/acknowledge` | Engineer, admin | The updated alarm |
 | `POST /api/alarms/{id}/clear` `{note}` (optional) | Engineer, admin | The updated alarm |
 | `GET /api/dashboard/alarm-pareto?groupBy=CODE&from=&to=` | Any user | `{total, items: [{key, label, count, cumulativePercent}]}`, most first; `groupBy` is `CODE` or `EQUIPMENT` |
+| `GET /api/dashboard/yield-trend?from=&to=` | Any user | Totals and one point per day: `{date, runs, unitsTotal, unitsPassed, yieldPercent}` |
+| `GET /api/lots?search=&page=0&size=20` | Any user | Page of lots; `search` matches any part of the lot code |
+| `GET /api/lots/{lotCode}/trace` | Any user | `{lot, runs}`: every machine in step order, with the alarms during that run |
 | `POST /api/imports` multipart `type`, `file` | Engineer, admin | 201 and the finished import (below) |
 | `GET /api/imports?page=0&size=20` | Engineer (own), admin (all) | Page of imports, newest first |
 | `GET /api/imports/{id}` | Engineer (own), admin (all) | One import; 404 if it is not yours |
@@ -42,6 +45,12 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
   reported; null means the problem is still there. `severity` is `WARNING` or `CRITICAL`.
 - Steps cannot be skipped or repeated. If two people act at once, one gets the alarm and the other 409.
 - Both actions are written to the audit log.
+
+## Yield and traceability
+
+- Yield is units passed / units total, always from summed units, never an average of percentages. It is null, not 0,
+  when nothing was produced. A run counts on the factory day it ended.
+- In a trace, an alarm belongs to a run if it was active on that machine at any moment of the run.
 
 ## Imports
 
@@ -78,7 +87,7 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 | `INVALID_PARAMETER` | 400 | Wrong type, e.g. a machine id that is not a number |
 | `TOO_MANY_POINTS` | 400 | More than 5,000 measurements in the range |
 | `INVALID_NOTE` | 400 | Note longer than 500 characters, or not plain text |
-| `NOT_FOUND` | 404 | No such machine or alarm |
+| `NOT_FOUND` | 404 | No such machine, alarm or lot |
 | `ALARM_NOT_RAISED` | 409 | Acknowledging an alarm that is not `RAISED` |
 | `ALARM_NOT_ACKNOWLEDGED` | 409 | Clearing an alarm that is not `ACKNOWLEDGED` |
 | `ALARM_CONDITION_ACTIVE` | 409 | Clearing an alarm while the machine still reports the problem |

@@ -36,7 +36,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/equipment", "/api/equipment/*/status-history",
-                                "/api/equipment/*/measurements", "/api/alarms", "/api/dashboard/alarm-pareto")
+                                "/api/equipment/*/measurements", "/api/alarms", "/api/dashboard/alarm-pareto",
+                                "/api/dashboard/yield-trend", "/api/lots", "/api/lots/*/trace")
                         .hasAnyRole(EVERY_ROLE)
                         .requestMatchers(HttpMethod.POST, "/api/alarms/*/acknowledge", "/api/alarms/*/clear")
                         .hasAnyRole(Role.ENGINEER.name(), Role.ADMIN.name())

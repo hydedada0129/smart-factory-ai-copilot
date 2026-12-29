@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.smartfactory.dashboard.DashboardService.AlarmPareto;
+import com.smartfactory.dashboard.DashboardService.YieldTrend;
 
 @RestController
 @RequestMapping("/api/dashboard")
@@ -30,5 +31,12 @@ public class DashboardController {
             @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to) {
         return service.alarmPareto(groupBy, from, to);
+    }
+
+    @GetMapping("/yield-trend")
+    public YieldTrend yieldTrend(
+            @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to) {
+        return service.yieldTrend(from, to);
     }
 }
