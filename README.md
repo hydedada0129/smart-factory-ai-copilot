@@ -6,8 +6,8 @@ A later phase adds questions in plain language, answered through safe read-only 
 All data is simulated. Built from [SemiInsight](https://github.com/hydedada0129/semi-insight)
 (Spring Boot, Python ETL, PostgreSQL, MongoDB, Vue 3).
 
-> **Work in progress.** The backend is complete: login, equipment, alarms, lots, yield and CSV import.
-> The screens are being rebuilt stage by stage, so the web page does not show data yet.
+> **Work in progress.** The backend and the web page are complete for this phase: login, dashboard, equipment,
+> alarms, lot trace, CSV import and audit log. Containers for the three apps come next.
 
 ## Run what works today
 
@@ -39,6 +39,15 @@ CSV imports also need the cleaning service, in a second terminal:
 cd data-service && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+And the web page, in a third terminal (Node.js 20.19 or newer):
+
+```bash
+cd frontend && npm ci && npm run dev
+```
+
+Open <http://localhost:5173> and log in. Tested in Chromium, which accepts the secure session
+cookie on `localhost` without HTTPS; other browsers may refuse it and then return to the login page.
 
 With both running, `scripts/smoke_import.py` checks the whole import path. It adds a little demo data.
 

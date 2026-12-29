@@ -1,3 +1,4 @@
+/* Responsibility: measures an element so charts can be drawn in real pixels. */
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 
 /** Reactive content width of an element, for sizing SVG charts in pixels. */

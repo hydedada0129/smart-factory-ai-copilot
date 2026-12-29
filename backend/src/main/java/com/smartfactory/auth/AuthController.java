@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.smartfactory.auth.AuthService.LoginResult;
+import com.smartfactory.common.FactoryCalendar;
 import com.smartfactory.common.error.ApiException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,17 +33,16 @@ public class AuthController {
         }
     }
 
-    public record UserView(String username, String displayName, Role role) {
-
-        static UserView of(CurrentUser user) {
-            return new UserView(user.username(), user.displayName(), user.role());
-        }
+    /** {@code timeZone} is the factory's, so the web page shows times and days the way reports count them. */
+    public record UserView(String username, String displayName, Role role, String timeZone) {
     }
 
     private final AuthService service;
+    private final FactoryCalendar calendar;
 
-    public AuthController(AuthService service) {
+    public AuthController(AuthService service, FactoryCalendar calendar) {
         this.service = service;
+        this.calendar = calendar;
     }
 
     /** The CSRF cookie itself is added by the security filter chain. */
@@ -60,7 +60,7 @@ public class AuthController {
         }
         LoginResult result = service.login(body.username(), body.password(), request.getRemoteAddr());
         SessionCookie.write(response, result.token());
-        return UserView.of(result.user());
+        return view(result.user());
     }
 
     @PostMapping("/logout")
@@ -73,6 +73,10 @@ public class AuthController {
 
     @GetMapping("/me")
     public UserView me(@AuthenticationPrincipal CurrentUser user) {
-        return UserView.of(user);
+        return view(user);
+    }
+
+    private UserView view(CurrentUser user) {
+        return new UserView(user.username(), user.displayName(), user.role(), calendar.zone().getId());
     }
 }

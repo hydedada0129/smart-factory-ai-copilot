@@ -127,7 +127,8 @@ class AuthApiTest {
     void theSessionCookieIdentifiesTheUser() throws Exception {
         MockHttpServletResponse me = send(get("/api/auth/me").cookie(sessionOf("engineer")));
         assertThat(me.getStatus()).isEqualTo(200);
-        assertThat(me.getContentAsString()).contains("\"username\":\"engineer\"", "\"role\":\"ENGINEER\"");
+        assertThat(me.getContentAsString()).contains("\"username\":\"engineer\"", "\"role\":\"ENGINEER\"",
+                "\"timeZone\":\"Asia/Taipei\"");
     }
 
     @Test

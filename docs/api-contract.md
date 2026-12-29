@@ -14,9 +14,9 @@ Rebuilt stage by stage; only what is listed here exists. Everything else answers
 |---|---|---|
 | `GET /api/health` | Public | `{"status":"UP"}`, or 503 and `DOWN` when PostgreSQL or MongoDB does not answer; checked at most every 5 seconds |
 | `GET /api/auth/csrf` | Public | 204 and the CSRF cookie |
-| `POST /api/auth/login` `{username, password}` | Public | `{username, displayName, role}` and the session cookie |
+| `POST /api/auth/login` `{username, password}` | Public | `{username, displayName, role, timeZone}` and the session cookie |
 | `POST /api/auth/logout` | Any user | 204; ends all sessions of that user |
-| `GET /api/auth/me` | Any user | `{username, displayName, role}` |
+| `GET /api/auth/me` | Any user | `{username, displayName, role, timeZone}` |
 | `GET /api/equipment` | Any user | Every machine with its alarm limits, current `status` and `statusSince` |
 | `GET /api/equipment/{id}/status-history?from=&to=` | Any user | `periods` of `{status, startedAt, endedAt}`; `endedAt` is null for the current one |
 | `GET /api/equipment/{id}/measurements?from=&to=` | Any user | `points` of `{at, temperatureC, vibrationMmS}` plus the machine's limits |

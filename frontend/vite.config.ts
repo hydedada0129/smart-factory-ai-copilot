@@ -1,3 +1,4 @@
+/* Responsibility: build settings and the development proxy. */
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 

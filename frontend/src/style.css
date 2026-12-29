@@ -1,22 +1,27 @@
-/* Design tokens. Chart colors follow a validated categorical palette (slots 1–2)
-   and fixed status colors; dark values are chosen separately, not auto-inverted. */
+/* Responsibility: design tokens and the base look of text, tables, forms and buttons.
+   Chart colors follow a validated categorical palette (slots 1-2) and fixed status colors;
+   dark values are chosen separately, not inverted. */
 :root {
   color-scheme: light;
-  --page: #f9f9f9;
+  --page: #f6f7f9;
   --surface: #ffffff;
-  --hover: #f2f2f2;
+  --hover: #f2f4f7;
   --text: #191919;
-  --text-2: #666666;
+  --text-2: #5f6368;
   --grid: #e7e7e7;
   --axis: #c2c2c2;
-  --border: rgba(11, 11, 11, 0.1);
+  --border: rgba(11, 11, 11, 0.12);
+  --accent: #1f6fcc;
+  --on-accent: #ffffff;
   --series-1: #257de0;
   --series-2: #f47230;
   --good: #0aac23;
   --warning: #fbb315;
   --critical: #dc3c3d;
-  --pass: #b9e3c0; /* light pass tint: far lighter than --critical, so pass/fail never relies on hue alone */
+  --neutral: #a3a8b0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
   color: var(--text);
   background: var(--page);
 }
@@ -27,13 +32,53 @@
     --surface: #191919;
     --hover: #262626;
     --text: #efefef;
-    --text-2: #9c9c9c;
+    --text-2: #a4a4a4;
     --grid: #303030;
     --axis: #474747;
-    --border: rgba(255, 255, 255, 0.1);
+    --border: rgba(255, 255, 255, 0.13);
+    --accent: #6cb0f7;
+    --on-accent: #0b0b0b;
     --series-1: #338ced;
     --series-2: #e76624;
-    --pass: #24472b;
+    --neutral: #70757d;
   }
 }
+* { box-sizing: border-box; }
 body { margin: 0; }
+h1 { font-size: 20px; font-weight: 650; margin: 0; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; }
+p { margin: 0; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-size: 12px; }
+.muted { color: var(--text-2); }
+.small { font-size: 13px; }
+
+.page { display: flex; flex-direction: column; gap: 16px; }
+.page-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-2); font-weight: 500; font-size: 13px; white-space: nowrap; }
+tbody tr:hover { background: var(--hover); }
+.num { text-align: right; }
+.nowrap { white-space: nowrap; }
+
+label { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+input, select, textarea, button { font: inherit; color: var(--text); }
+input, select, textarea { background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 7px 10px; min-height: 36px; }
+button { background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 14px; min-height: 36px; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--hover); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button.compact { min-height: 28px; padding: 2px 10px; font-size: 13px; }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.notice { border: 1px solid var(--border); border-left: 4px solid var(--neutral); border-radius: 6px; background: var(--surface); padding: 10px 14px; }
+.notice.error { border-left-color: var(--critical); }
+.notice.good { border-left-color: var(--good); }
+.notice.warn { border-left-color: var(--warning); }

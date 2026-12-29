@@ -1,17 +1,18 @@
+/* Responsibility: loading, error, empty and ready states for one API call. */
 import { computed, ref, shallowRef } from 'vue'
 import { ApiError, toApiError } from '../api/http'
 
 export type RemoteState = 'loading' | 'error' | 'empty' | 'ready'
 
 /**
- * Wraps one async API call with the four states a chart can be in.
+ * Wraps one async API call with the four states a card can be in.
  * - 'loading' only before the first result; a refetch keeps showing the previous
  *   data (with `refreshing` true) so the chart doesn't flash.
  * - 'error' (the request failed, e.g. 400 INVALID_DATE_RANGE) and 'empty' (it
  *   succeeded with no data) are deliberately different states.
  * Out-of-order responses are ignored: only the latest request may update state.
  */
-export function useRemote<T>(loader: () => Promise<T>, isEmpty: (data: T) => boolean) {
+export function useRemote<T>(loader: () => Promise<T>, isEmpty: (data: T) => boolean = () => false) {
   const data = shallowRef<T | null>(null)
   const error = ref<ApiError | null>(null)
   const refreshing = ref(false)

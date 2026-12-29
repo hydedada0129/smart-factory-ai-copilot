@@ -1,20 +1,21 @@
+<!-- Responsibility: frame for charts and tables, with the same loading, error and empty states everywhere. -->
 <script setup lang="ts">
 import type { ApiError } from '../api/http'
 import type { RemoteState } from '../composables/useRemote'
 
 defineProps<{
-  title: string
+  title?: string
   subtitle?: string
   state: RemoteState
   refreshing?: boolean
   error?: ApiError | null
-  emptyText: string
+  emptyText?: string
 }>()
 </script>
 
 <template>
   <section class="card" :data-state="state">
-    <header>
+    <header v-if="title">
       <h2>{{ title }}</h2>
       <p v-if="subtitle" class="subtitle">{{ subtitle }}</p>
     </header>
@@ -26,7 +27,7 @@ defineProps<{
     <div v-else-if="state === 'error'" class="state error" role="alert">
       <span class="icon" aria-hidden="true">!</span>
       <div>
-        <strong>Couldn't load this chart</strong>
+        <strong>Couldn't load this</strong>
         <p>{{ error?.message }}</p>
         <code>{{ error?.code }}</code>
       </div>
@@ -68,9 +69,6 @@ header h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .body.refreshing { opacity: 0.5; }
 .table-view summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
 .table-scroll { max-height: 260px; overflow: auto; margin-top: 8px; }
-.table-scroll :deep(table) { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
-.table-scroll :deep(th), .table-scroll :deep(td) { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
 .table-scroll :deep(th) { color: var(--text-2); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
-.table-scroll :deep(td.num), .table-scroll :deep(th.num) { text-align: right; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 </style>

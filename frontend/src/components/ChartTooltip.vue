@@ -1,3 +1,4 @@
+<!-- Responsibility: the box with exact values shown next to a hovered or focused mark. -->
 <script setup lang="ts">
 import { computed } from 'vue'
 
