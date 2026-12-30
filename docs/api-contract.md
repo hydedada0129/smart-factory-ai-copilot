@@ -27,6 +27,8 @@ Everything not listed here answers 401 without a session and
 | `GET /api/dashboard/yield-trend?from=&to=` | Any user | Totals and one point per day: `{date, runs, unitsTotal, unitsPassed, yieldPercent}` |
 | `GET /api/lots?search=&page=0&size=20` | Any user | Page of lots; `search` matches any part of the lot code |
 | `GET /api/lots/{lotCode}/trace` | Any user | `{lot, runs}`: every machine in step order, with the alarms during that run |
+| `POST /api/ai/query` `{question}` | Any user | The answer (see Questions) |
+| `GET /api/ai/queries?page=0&size=20` | Any user (own), admin (all) | Page of questions with their query and outcome, newest first |
 | `POST /api/imports` multipart `type`, `file` | Engineer, admin | 201 and the finished import (below) |
 | `GET /api/imports?page=0&size=20` | Engineer (own), admin (all) | Page of imports, newest first |
 | `GET /api/imports/{id}` | Engineer (own), admin (all) | One import; 404 if it is not yours |
@@ -51,6 +53,15 @@ Everything not listed here answers 401 without a session and
 - Yield is units passed / units total, always from summed units, never an average of percentages. It is null, not 0,
   when nothing was produced. A run counts on the factory day it ended.
 - In a trace, an alarm belongs to a run if it was active on that machine at any moment of the run.
+
+## Questions
+
+- A question is one line of 1 to 300 characters, in any language. Without a `GEMINI_API_KEY` the answer is 503 `AI_NOT_CONFIGURED`.
+- `status` is `ANSWERED`, with `title`, `sql`, `result` `{columns, rows, truncated}` and perhaps a `chart`
+  `{type: BAR | LINE, label, value}` (column positions), or `CANNOT_ANSWER`, with a `message`.
+- At most 200 rows. `title` and `message` can come from the AI: show them as plain text.
+- The history keeps the question, query, outcome and duration, never the result. How the query is kept safe:
+  [ai-safety.md](ai-safety.md).
 
 ## Imports
 
@@ -81,7 +92,7 @@ Everything not listed here answers 401 without a session and
 | `INVALID_CREDENTIALS` | 401 | Any login failure; the reason is deliberately not given |
 | `INVALID_CSRF_TOKEN` | 403 | CSRF header missing or wrong |
 | `FORBIDDEN` | 403 | The role does not allow it (audited) |
-| `TOO_MANY_REQUESTS` | 429 | More than 5 login attempts per user and address, or 30 per address, in 5 minutes; more than 30 uploads per user in 5 minutes; see `Retry-After` |
+| `TOO_MANY_REQUESTS` | 429 | More than 5 login attempts per user and address, or 30 per address, in 5 minutes; more than 30 uploads per user in 5 minutes; more than 5 questions per user in a minute; see `Retry-After` |
 | `INVALID_BODY`, `INVALID_PAGE` | 400 | Malformed request |
 | `INVALID_DATE`, `INVALID_DATE_RANGE`, `DATE_RANGE_TOO_LONG` | 400 | Unreadable or absurd date, reversed range, more than 92 days |
 | `INVALID_PARAMETER` | 400 | Wrong type, e.g. a machine id that is not a number |
@@ -96,5 +107,9 @@ Everything not listed here answers 401 without a session and
 | `FILE_ALREADY_IMPORTED`, `IMPORT_IN_PROGRESS` | 409 | Same file as an earlier or running import |
 | `ANOTHER_IMPORT_RUNNING` | 409 | Your previous upload has not finished |
 | `FILE_TOO_LARGE` | 413 | File over 5 MB, or any other request over 64 KB |
+| `INVALID_QUESTION` | 400 | Empty, longer than 300 characters, or not plain text on one line |
+| `ANOTHER_QUESTION_RUNNING` | 409 | Your previous question has not been answered yet |
+| `AI_DAILY_LIMIT` | 429 | 50 questions per user, or 400 AI calls by everybody, in 24 hours |
+| `AI_NOT_CONFIGURED`, `AI_BUSY`, `AI_UNAVAILABLE`, `AI_NO_ANSWER`, `DATA_UNAVAILABLE` | 503 | No key; free limit used up; no connection; unusable answer; database not available |
 | `IMPORT_ERROR` | 500 | Unexpected failure; nothing was stored |
 | `CLEANING_UNAVAILABLE`, `IMPORTS_BUSY`, `BACKEND_UNAVAILABLE` | 503 | Try again later |

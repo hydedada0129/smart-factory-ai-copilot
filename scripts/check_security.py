@@ -71,7 +71,9 @@ print("== who may call what (C1, P7)")
 # Actions use an alarm that does not exist: 404 proves the role was let through without changing anything.
 RULES = [("GET", p, EVERYONE, 200) for p in (
     "/api/auth/me", "/api/equipment", "/api/equipment/1/status-history", "/api/equipment/1/measurements", "/api/alarms",
-    "/api/dashboard/alarm-pareto", "/api/dashboard/yield-trend", "/api/lots", "/api/lots/LOT-0001/trace")] + [
+    "/api/dashboard/alarm-pareto", "/api/dashboard/yield-trend", "/api/lots", "/api/lots/LOT-0001/trace",
+    "/api/ai/queries")] + [
+    ("POST", "/api/ai/query", EVERYONE, 400),
     ("POST", "/api/alarms/999999999/acknowledge", STAFF, 404), ("POST", "/api/alarms/999999999/clear", STAFF, 404),
     ("POST", "/api/imports", STAFF, 415), ("GET", "/api/imports", STAFF, 200), ("GET", "/api/imports/999999999", STAFF, 404),
     ("GET", "/api/audit-logs", ADMIN, 200), ("GET", "/api/not-an-endpoint", set(), 0)]
@@ -123,7 +125,7 @@ NASTY = ["' OR '1'='1", "1; DROP TABLE alarms", "%", "\\", "\x00", "-1", "999999
          "<script>alert(1)</script>", "${7*7}", "../../etc/passwd", "a" * 3000, "\u202e", ""]
 FIELDS = {"/api/alarms": ("equipmentId", "status", "severity", "from", "to", "page", "size"), "/api/lots": ("search", "page", "size"),
           "/api/dashboard/alarm-pareto": ("groupBy", "from", "to"), "/api/dashboard/yield-trend": ("from", "to"),
-          "/api/equipment/1/measurements": ("from", "to"), "/api/equipment/1/status-history": ("from", "to")}
+          "/api/ai/queries": ("page", "size"), "/api/equipment/1/measurements": ("from", "to"), "/api/equipment/1/status-history": ("from", "to")}
 crashes, leaks, tried = [], [], 0
 targets = [f"{p}?{f}={quote(v)}" for p, fields in FIELDS.items() for f in fields for v in NASTY]
 targets += [f"/api/lots/{quote(v, safe='')}/trace" for v in NASTY] + [f"/api/equipment/{quote(v, safe='')}/measurements" for v in NASTY]
