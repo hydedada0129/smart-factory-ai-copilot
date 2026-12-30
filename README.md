@@ -136,6 +136,10 @@ flowchart LR
     R --> C[Answer, chart and the SQL used]
 ```
 
+It also works in Chinese. Here the question is "Which machine had the most alarms yesterday?":
+
+![Ask page in dark mode: a question in Chinese answered with CVD-02 and 6 alarms, the SQL behind it, and earlier questions](docs/images/ask-chinese.png)
+
 The AI only proposes a query. It never gets access to the database and never sees factory data. Two independent layers
 protect the data:
 
