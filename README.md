@@ -9,6 +9,7 @@ with them. Engineers can ask in plain language; AI turns the question into a saf
 
 
 - **Ask** in English or Chinese: "Which machine had the most anomalies yesterday?" gives an answer, a chart and the SQL
+- **Connect an AI assistant** such as Claude through an MCP server, for questions that need several steps
 - **Monitor** 20 machines: status, temperature and vibration against their limits
 - **Work through alarms**: acknowledge, then clear with a note; two people can never handle the same alarm twice
 - **Trace a lot** through every machine, with the alarms that were active while it ran
@@ -60,6 +61,7 @@ scripts/check-db.sh           # constraints and account permissions, on freshly 
 scripts/check-containers.sh   # no root, no writable files, separated networks, no faked addresses
 set -a; . ./.env; set +a
 scripts/check_security.py     # attacks the running app: roles, other people's data, forged sessions, flooding, hostile AI
+mcp-server/.venv/bin/python scripts/check_mcp.py   # uses the MCP server like an assistant, compares with the database
 ```
 
 ## Architecture
@@ -72,6 +74,7 @@ flowchart LR
     A -->|factory data, users, audit log| P[(PostgreSQL)]
     A -->|original files, import steps| M[(MongoDB)]
     A -->|"question, never data"| G["Gemini<br/>(outside)"]
+    H["AI assistant"] --> S["MCP server<br/>Python, read-only"] -->|/api as viewer| W
 ```
 
 - **The backend is the only part that touches a database.** It is split into controller (HTTP), service (rules) and
@@ -148,6 +151,54 @@ ones. That is why every answer shows its SQL. Method, proof and limits: [docs/ai
 Each user can ask 5 questions a minute and 50 a day. The provider is a setting (`AI_API_URL`, `AI_MODEL`): others with an
 OpenAI-compatible address should work, but only Gemini is tested.
 
+## Use it from an AI assistant (MCP)
+
+The Ask page answers with one query. An assistant can combine several: "Why did yield drop last week?" → find the day → find
+the lot → trace it to the machine and its alarm. `mcp-server/` gives assistants eight tools for this, all read-only:
+
+| Tool | Answers |
+|---|---|
+| `list_equipment`, `status_history`, `measurements` | What is this machine doing, and what did it do? |
+| `list_alarms`, `rank_alarms` | What went wrong, where, and how often? |
+| `yield_trend`, `trace_lot` | How good was production, and where was this lot? |
+| `ask_factory` | Anything else, through the Ask feature, with its SQL |
+
+It is a normal client of the backend's API: it logs in as `viewer`, so the same roles, limits and SQL checks apply. The
+assistant starts it directly; it opens no port.
+
+**The assistant's provider receives the results**, unlike on the Ask page. That is fine for this simulated data; think twice
+with real data.
+
+Set it up once (Python 3.11 or newer; the app must be running):
+
+```bash
+python3 -m venv mcp-server/.venv && mcp-server/.venv/bin/pip install -r mcp-server/requirements.txt
+```
+
+Claude Code, from this folder:
+
+```bash
+claude mcp add smart-factory --env PYTHONPATH="$PWD/mcp-server" -- "$PWD/mcp-server/.venv/bin/python" -m smartfactory_mcp
+```
+
+Claude Desktop: add this to `claude_desktop_config.json` (Settings → Developer → Edit Config) with your real path, then restart it.
+On Windows the program is `mcp-server\.venv\Scripts\python.exe`.
+
+```json
+{
+  "mcpServers": {
+    "smart-factory": {
+      "command": "/path/to/smart-factory-ai-copilot/mcp-server/.venv/bin/python",
+      "args": ["-m", "smartfactory_mcp"],
+      "env": { "PYTHONPATH": "/path/to/smart-factory-ai-copilot/mcp-server" }
+    }
+  }
+}
+```
+
+The password is read from this folder's `.env`, so it is not in the assistant's settings. Other addresses and accounts:
+[config.py](mcp-server/smartfactory_mcp/config.py).
+
 ## Decisions worth knowing
 
 - **Late machine events are kept but never change the current status.** Machines buffer events when the network drops, so
@@ -211,7 +262,9 @@ DEMO_MODE=true docker compose -f docker-compose.yml -f docker-compose.fake-ai.ym
 
 `scripts/score_ai.py` scores the real AI. It takes about two minutes and 30 of the free questions.
 
-## Next
+MCP server tests, against a small fake backend:
 
-An **MCP server**, so that AI assistants can use the same questions and data. It will call the backend's API like any other
-client, so the same roles and checks apply. It is not built yet.
+```bash
+mcp-server/.venv/bin/pip install -r mcp-server/requirements-dev.txt
+cd mcp-server && .venv/bin/python -m pytest
+```

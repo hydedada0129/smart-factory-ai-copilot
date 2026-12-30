@@ -2,8 +2,9 @@
 
 Last checked on 2026-12-30 against the running containers. "Proof" names the check anyone can repeat:
 
-- **T** = automated test in `backend/src/test` or `data-service/tests`
+- **T** = automated test in `backend/src/test`, `data-service/tests` or `mcp-server/tests`
 - **D** = `scripts/check-db.sh`, **C** = `scripts/check-containers.sh`, **S** = `scripts/check_security.py`
+- **X** = `scripts/check_mcp.py`
 - **M** = checked by hand, result given in the table
 
 ## Problems found in SemiInsight, the starting point
@@ -45,6 +46,9 @@ Last checked on 2026-12-30 against the running containers. "Proof" names the che
 | P13 | Formulas in exported spreadsheets | Low | There is no export | – | When an export is added |
 | P14 | AI-written SQL changes or reveals data | Critical | Two independent layers: [ai-safety.md](ai-safety.md) | D. S: 15 hostile queries from a fake AI. T: `SqlCheckerTest`, `AiDatabaseTest` | Covered; an answer can still be wrong, see there |
 | P15 | Prompt injection, runaway AI cost | High | The AI has no rights of its own; limits per user and day; no billing on the free tier | S: hostile answers, question limit. T: `AiQueryApiTest`. M: `scripts/score_ai.py` includes an attack | Covered |
+| P16 | An AI assistant changes data or is misled by text in it | High | The MCP server can only read and ask; it logs in as `viewer`; notes and people's names are left out | X: factory data identical before and after. T: `mcp-server/tests` | Covered |
+| P17 | The MCP server leaks its password | High | Read from `.env`, sent only to this computer or over HTTPS, redirects are not followed | X: no secret in any answer or log. T: `mcp-server/tests` | Covered |
+| P18 | The assistant's provider receives factory data | Medium | Cannot be avoided: it has to read the results. Said clearly in the README | – | Accepted for simulated data |
 
 ## Found during this last review
 
@@ -56,7 +60,7 @@ Last checked on 2026-12-30 against the running containers. "Proof" names the che
 
 | Part | High or critical findings | Assessment |
 |---|---|---|
-| Web page (npm), cleaning service (Python) | 0 | |
+| Web page (npm), cleaning service and MCP server (Python) | 0 | |
 | System packages in the three app images | 0 | Rebuild regularly: `docker compose build --pull --no-cache` |
 | Spring (Java) | 9 advisories of any severity | No open-source fix on 3.5. Eight need a feature we do not use, which a test enforces. The ninth, CVE-2026-59276 (moderate), is about comparing secrets in measurable time: passwords use BCrypt and session tokens an HMAC check, neither of which it affects. Spring Boot 4.0.11 has none of the nine; that upgrade was tried early on, on the branch `later/spring-boot-4` |
 | `postgres:16-alpine` | 33 | 30 in `gosu`, which runs once at start to drop root rights and never touches network data; 3 in BusyBox tools |
