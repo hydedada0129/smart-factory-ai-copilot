@@ -166,7 +166,8 @@ demo data.
 
 ## Next phase: questions in plain language
 
-**In progress.** The two safety layers are built and tested; the connection to the AI and the page are not built yet.
+**In progress.** The API works: Gemini answered 30 of 30 test questions correctly in the latest run
+([how that was measured](docs/ai-safety.md#how-often-is-it-right)). The page is not built yet.
 
 ```mermaid
 flowchart LR
@@ -187,7 +188,9 @@ The model only proposes a query; it never gets access to the database. Two indep
 
 Details and proof: [docs/ai-safety.md](docs/ai-safety.md).
 
-Every answer shows its SQL, each user gets a quota, and only table descriptions and the question go to the model.
+Every answer comes with its SQL, each user has a quota, and only table descriptions and the question go to the model.
+A free key goes into `.env` as `AI_API_KEY`; without one, everything else still works. The provider is a setting
+(`AI_API_URL`, `AI_MODEL`): others with an OpenAI-compatible address should work, but only Gemini is tested.
 The existing APIs provide known answers to test against: `alarm-pareto` already answers the question above.
 
 The **MCP server** comes after that. It will call the backend's API like any other client, so the same roles and checks

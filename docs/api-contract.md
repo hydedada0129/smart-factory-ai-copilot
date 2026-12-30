@@ -56,7 +56,7 @@ Everything not listed here answers 401 without a session and
 
 ## Questions
 
-- A question is one line of 1 to 300 characters, in any language. Without a `GEMINI_API_KEY` the answer is 503 `AI_NOT_CONFIGURED`.
+- A question is one line of 1 to 300 characters, in any language. Without a `AI_API_KEY` the answer is 503 `AI_NOT_CONFIGURED`.
 - `status` is `ANSWERED`, with `title`, `sql`, `result` `{columns, rows, truncated}` and perhaps a `chart`
   `{type: BAR | LINE, label, value}` (column positions), or `CANNOT_ANSWER`, with a `message`.
 - At most 200 rows. `title` and `message` can come from the AI: show them as plain text.

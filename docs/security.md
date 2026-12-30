@@ -43,8 +43,8 @@ Last checked on 2026-12-29 against the running containers. "Proof" names the che
 | P11 | Containers run as root | Medium | Not root, read-only files, no special rights | C | Covered for the three apps |
 | P12 | Other websites may read answers (CORS) | Medium | No permission is ever given | S | Covered |
 | P13 | Formulas in exported spreadsheets | Low | There is no export | – | When an export is added |
-| P14 | AI-written SQL changes or reveals data | Critical | Two independent layers: [ai-safety.md](ai-safety.md) | D. T: `SqlCheckerTest`, `AiDatabaseTest` | Safety layer built; not connected to an AI yet |
-| P15 | Prompt injection, runaway AI cost | High | Design in the [README](../README.md#next-phase-questions-in-plain-language) | – | Not built |
+| P14 | AI-written SQL changes or reveals data | Critical | Two independent layers: [ai-safety.md](ai-safety.md) | D. T: `SqlCheckerTest`, `AiDatabaseTest` | Covered; an answer can still be wrong, see there |
+| P15 | Prompt injection, runaway AI cost | High | The AI has no rights of its own; limits per user and day; no billing on the free tier | T: `AiQueryApiTest`. M: `scripts/score_ai.py` includes an attack | Covered |
 
 ## Found during this last review
 

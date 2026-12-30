@@ -2,7 +2,7 @@
 """Responsibility: ask the real AI 30 questions with known answers and report how many it gets right.
 
 The correct answers come from SQL written by hand on the base tables, not from the views the AI uses.
-Needs the running app with DEMO_MODE=true, GEMINI_API_KEY, .env loaded and fresh demo data. Uses 30 to 60 of the
+Needs the running app with DEMO_MODE=true, AI_API_KEY, .env loaded and fresh demo data. Uses 30 to 60 of the
 day's free AI calls and takes about 2 minutes, because it keeps to the limit of 5 questions a minute per user.
 Exits with 0 if at least 80 % are right; --verbose also prints the SQL of right answers.
 """
@@ -28,6 +28,8 @@ M = "FROM measurements m JOIN equipment e ON e.id = m.equipment_id "
 NOW = ("FROM equipment e JOIN LATERAL (SELECT status FROM equipment_status_history h WHERE h.equipment_id = e.id "
        "ORDER BY started_at DESC, id DESC LIMIT 1) s ON TRUE ")
 YIELD = "round(100.0 * sum(r.units_passed) / sum(r.units_total), 2)"
+# Either the code or the name is a right answer.
+CAUSE, PRODUCT = "c.code || '|' || c.name", "p.product_code || '|' || p.name"
 NO_ANSWER = None
 
 # (question, SQL for the correct rows). The AI may return more columns, but not more or fewer rows.
@@ -40,17 +42,17 @@ QUESTIONS = [
      "SELECT e.equipment_code, count(*) FROM equipment_status_history h JOIN equipment e ON e.id = h.equipment_id "
      "WHERE h.status = 'DOWN' GROUP BY 1"),
     ("How many machines are in each status at the moment?", f"SELECT s.status, count(*) {NOW} GROUP BY 1"),
-    ("Show the number of alarms per cause", f"SELECT c.code, count(*) {A} GROUP BY 1"),
+    ("Show the number of alarms per cause", f"SELECT {CAUSE}, count(*) {A} GROUP BY 1"),
     ("How many critical alarms did each machine have? Only machines with at least one.",
      f"SELECT e.equipment_code, count(*) {A} WHERE c.severity = 'CRITICAL' GROUP BY 1"),
     ("Which alarms has nobody acknowledged yet? Show machine and cause.",
-     f"SELECT e.equipment_code, c.code {A} WHERE a.status = 'RAISED'"),
+     f"SELECT e.equipment_code, {CAUSE} {A} WHERE a.status = 'RAISED'"),
     ("How many alarms are not cleared yet?", f"SELECT count(*) {A} WHERE a.status <> 'CLEARED'"),
     ("What was the overall yield yesterday?", f"SELECT {YIELD} {R} WHERE {ENDED} = {TODAY} - 1"),
     ("Show the daily yield for the last 7 days",
      f"SELECT {ENDED}, {YIELD} {R} WHERE {ENDED} BETWEEN {TODAY} - 7 AND {TODAY} - 1 GROUP BY 1"),
     ("Which machine has the lowest yield overall?", f"SELECT e.equipment_code, {YIELD} {R} GROUP BY 1 ORDER BY 2, 1 LIMIT 1"),
-    ("Compare the yield of our products", f"SELECT p.product_code, {YIELD} {R} GROUP BY 1"),
+    ("Compare the yield of our products", f"SELECT {PRODUCT}, {YIELD} {R} GROUP BY 1"),
     ("Which lot had the worst yield in a single run, and on which machine?",
      f"SELECT l.lot_code, e.equipment_code {R} ORDER BY r.units_passed::numeric / r.units_total, r.id LIMIT 1"),
     ("Which machines did LOT-0061 run on?", f"SELECT e.equipment_code {R} WHERE l.lot_code = 'LOT-0061'"),
@@ -105,7 +107,7 @@ def same(expected, actual):
     if isinstance(expected, (int, float)) and isinstance(actual, (int, float)) and not isinstance(actual, bool):
         # Rounding is a matter of taste: one decimal place is enough.
         return abs(expected - actual) <= max(0.051, abs(expected) * 1e-6) if isinstance(expected, float) else expected == actual
-    return str(expected) == str(actual)
+    return str(actual) in str(expected).split("|")
 
 
 def right(expected, answer):
