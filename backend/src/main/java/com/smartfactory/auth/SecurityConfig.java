@@ -39,6 +39,8 @@ public class SecurityConfig {
                                 "/api/equipment/*/measurements", "/api/alarms", "/api/dashboard/alarm-pareto",
                                 "/api/dashboard/yield-trend", "/api/lots", "/api/lots/*/trace")
                         .hasAnyRole(EVERY_ROLE)
+                        .requestMatchers(HttpMethod.POST, "/api/ai/query").hasAnyRole(EVERY_ROLE)
+                        .requestMatchers(HttpMethod.GET, "/api/ai/queries").hasAnyRole(EVERY_ROLE)
                         .requestMatchers(HttpMethod.POST, "/api/alarms/*/acknowledge", "/api/alarms/*/clear")
                         .hasAnyRole(Role.ENGINEER.name(), Role.ADMIN.name())
                         .requestMatchers(HttpMethod.POST, "/api/imports")

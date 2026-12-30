@@ -93,6 +93,8 @@ refused "cannot change a role" "permission denied" "$(app "UPDATE users SET role
 refused "cannot edit audit_logs" "permission denied" "$(app "UPDATE audit_logs SET action = 'x'")"
 refused "cannot delete audit_logs" "permission denied" "$(app 'DELETE FROM audit_logs')"
 refused "cannot truncate audit_logs" "permission denied" "$(app 'TRUNCATE audit_logs')"
+refused "cannot edit the question history" "permission denied" "$(app "UPDATE ai_queries SET question = 'x'")"
+refused "cannot delete the question history" "permission denied" "$(app 'DELETE FROM ai_queries')"
 equals "is not a superuser" f "$(app 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user')"
 
 echo "== AI PostgreSQL account"

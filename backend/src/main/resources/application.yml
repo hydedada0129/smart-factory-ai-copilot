@@ -48,6 +48,11 @@ smartfactory:
   ai:
     db-user: ${AI_DB_USER}
     db-password: ${AI_DB_PASSWORD}
+    gemini:
+      url: https://generativelanguage.googleapis.com
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+      api-key: ${GEMINI_API_KEY:}         # empty: questions are switched off, everything else works
+      timeout: 25s                        # two attempts must fit into the web server's 75 s
   # Internal Python ETL service. Only the backend calls it.
   data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}
   data-service-connect-timeout: 3s

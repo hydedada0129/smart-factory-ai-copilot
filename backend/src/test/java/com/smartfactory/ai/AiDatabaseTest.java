@@ -36,6 +36,8 @@ class AiDatabaseTest {
     @Autowired
     private AiQueryRepository queries;
     @Autowired
+    private AiPrompt prompt;
+    @Autowired
     private JdbcClient jdbc;
     @Value("${spring.datasource.url}")
     private String url;
@@ -162,5 +164,30 @@ class AiDatabaseTest {
                 .hasMessage("The query uses a column that does not exist").hasNoCause();
         assertReason(Reason.INVALID, () -> ask("SELECT 1 / 0"));
         assertReason(Reason.INVALID, () -> ask("SELECT status::numeric FROM alarms"));
+    }
+
+    /** Instructions that do not match the database would teach the AI to make mistakes. */
+    @Test
+    void theInstructionsDescribeExactlyTheRealColumnsAndCodes() {
+        String text = prompt.instructions();
+        String tables = text.substring(text.indexOf("TABLES"), text.indexOf("RULES"));
+        for (String view : SqlChecker.VIEWS) {
+            String section = tables.substring(tables.indexOf("\n" + view + ":")).split("\n\n")[0];
+            for (String column : ask("SELECT * FROM " + view + " LIMIT 1").columns()) {
+                assertThat(section).as(view).containsPattern("\\b" + column + "\\b");
+            }
+        }
+        for (List<Object> row : ask("SELECT DISTINCT alarm_code FROM alarms").rows()) {
+            assertThat(tables).contains("'" + row.get(0) + "'");
+        }
+    }
+
+    @Test
+    void theExamplesInTheInstructionsWork() {
+        List<String> examples = prompt.instructions().lines().filter(line -> line.startsWith("SQL: ")).toList();
+        assertThat(examples).hasSize(3);
+        for (String example : examples) {
+            assertThat(ask(example.substring(5)).rows()).as(example).isNotEmpty();
+        }
     }
 }

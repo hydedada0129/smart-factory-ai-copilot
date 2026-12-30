@@ -190,3 +190,20 @@ CREATE TABLE audit_logs (
 );
 CREATE INDEX idx_audit_logs_time ON audit_logs (occurred_at DESC);
 CREATE INDEX idx_audit_logs_user ON audit_logs (user_id, occurred_at DESC);
+
+-- Append-only, like audit_logs. Every question to the AI with the query it led to; results are not kept.
+-- model_calls also carries the daily limit, so it survives a restart.
+CREATE TABLE ai_queries (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    asked_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    user_id     BIGINT       NOT NULL REFERENCES users(id),
+    question    VARCHAR(300) NOT NULL,
+    outcome     VARCHAR(16)  NOT NULL CHECK (outcome IN ('ANSWERED', 'NOT_ANSWERABLE', 'REFUSED', 'FAILED')),
+    sql_text    TEXT,
+    row_count   INT          CHECK (row_count >= 0),
+    duration_ms INT          NOT NULL CHECK (duration_ms >= 0),
+    model_calls INT          NOT NULL CHECK (model_calls >= 0),
+    model       VARCHAR(64)  NOT NULL
+);
+CREATE INDEX idx_ai_queries_time ON ai_queries (asked_at);
+CREATE INDEX idx_ai_queries_user ON ai_queries (user_id, id DESC);

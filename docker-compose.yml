@@ -32,6 +32,8 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/init-env.sh}
       AI_DB_USER: ${AI_DB_USER:?run scripts/init-env.sh}
       AI_DB_PASSWORD: ${AI_DB_PASSWORD:?run scripts/init-env.sh}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       MONGO_HOST: mongo
       MONGO_DB: ${MONGO_DB:?run scripts/init-env.sh}
       APP_MONGO_USER: ${APP_MONGO_USER:?run scripts/init-env.sh}
