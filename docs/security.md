@@ -1,6 +1,6 @@
 # Security review
 
-Last checked on 2026-12-29 against the running containers. "Proof" names the check anyone can repeat:
+Last checked on 2026-12-30 against the running containers. "Proof" names the check anyone can repeat:
 
 - **T** = automated test in `backend/src/test` or `data-service/tests`
 - **D** = `scripts/check-db.sh`, **C** = `scripts/check-containers.sh`, **S** = `scripts/check_security.py`
@@ -10,7 +10,7 @@ Last checked on 2026-12-29 against the running containers. "Proof" names the che
 
 | # | Problem | Severity | What was done | Proof | State |
 |---|---|---|---|---|---|
-| C1 | No login at all | High | Every endpoint needs a session; one nobody decided on is closed, even to admins | S: 16 endpoints × 4 kinds of visitor. T: `AuthApiTest` | Fixed |
+| C1 | No login at all | High | Every endpoint needs a session; one nobody decided on is closed, even to admins | S: 18 endpoints × 4 kinds of visitor. T: `AuthApiTest` | Fixed |
 | C2 | Any import could be read by changing the id | High | Ownership is part of the query; someone else's import is a 404 | S. T: `ImportApiTest` | Fixed |
 | C3 | Working default passwords in the repository | Medium | None left; a missing secret stops startup | M: empty `JWT_SECRET` → Compose refuses to start | Fixed |
 | C4 | The app used the database owner and the MongoDB root account | High | Separate accounts that can only do what the app needs | D: drop, create, delete, change a role → denied | Fixed |
@@ -18,7 +18,7 @@ Last checked on 2026-12-29 against the running containers. "Proof" names the che
 | C6 | No rate limits | Medium | Limits on login and upload | S. T: `AuthApiTest`, `ImportApiTest` | Fixed |
 | C7 | The app could rewrite import history | Medium | Insert and read only | D: update, delete, drop → denied | Fixed |
 | C8 | 28 vulnerable package versions | High | 19 gone; 9 have no open-source fix on Spring Boot 3.5 (below) | M: dependency scan | Reduced |
-| C9 | Extreme dates crashed a request (500) | Low | Dates are bounded, at most 92 days | S: 315 hostile requests, no 5xx | Fixed |
+| C9 | Extreme dates crashed a request (500) | Low | Dates are bounded, at most 92 days | S: 345 hostile requests, no 5xx | Fixed |
 | C10 | The cleaning service accepted NUL characters | Medium | The row is rejected, the rest is imported | T: `data-service/tests` | Fixed |
 | C11 | It accepted far-future times and times without an offset | Medium | Both are rejected | T: `test_timestamps` | Fixed |
 | C12 | Error messages named internal parts | Low | General message to the user, details in the log | S. T: `HealthServiceTest`, `ImportApiTest` | Fixed |
@@ -43,8 +43,8 @@ Last checked on 2026-12-29 against the running containers. "Proof" names the che
 | P11 | Containers run as root | Medium | Not root, read-only files, no special rights | C | Covered for the three apps |
 | P12 | Other websites may read answers (CORS) | Medium | No permission is ever given | S | Covered |
 | P13 | Formulas in exported spreadsheets | Low | There is no export | – | When an export is added |
-| P14 | AI-written SQL changes or reveals data | Critical | Two independent layers: [ai-safety.md](ai-safety.md) | D. T: `SqlCheckerTest`, `AiDatabaseTest` | Covered; an answer can still be wrong, see there |
-| P15 | Prompt injection, runaway AI cost | High | The AI has no rights of its own; limits per user and day; no billing on the free tier | T: `AiQueryApiTest`. M: `scripts/score_ai.py` includes an attack | Covered |
+| P14 | AI-written SQL changes or reveals data | Critical | Two independent layers: [ai-safety.md](ai-safety.md) | D. S: 15 hostile queries from a fake AI. T: `SqlCheckerTest`, `AiDatabaseTest` | Covered; an answer can still be wrong, see there |
+| P15 | Prompt injection, runaway AI cost | High | The AI has no rights of its own; limits per user and day; no billing on the free tier | S: hostile answers, question limit. T: `AiQueryApiTest`. M: `scripts/score_ai.py` includes an attack | Covered |
 
 ## Found during this last review
 

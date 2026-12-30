@@ -1,7 +1,5 @@
 # How AI-written SQL is kept safe
 
-State: the safety layers, the connection to the AI and the API are built and tested. The page is not built yet.
-
 The AI only proposes a query. Two layers decide what happens to it, and each one must hold even if the other fails.
 
 ## Layer 1: the checker (`SqlChecker`)
@@ -43,6 +41,8 @@ The views leave out who handled an alarm, notes and imports. Columns ending in `
 | Attacks sent straight to the database account fail, with read-only mode and time limit switched off | `AiDatabaseTest` |
 | Answers match the dashboard; slow and very large answers are stopped | `AiDatabaseTest` |
 | What the account can read, column by column | `scripts/check-db.sh` |
+| A fully manipulated AI gets nothing through the running system | `scripts/check_security.py` with `docker-compose.fake-ai.yml` |
+| Text from the AI is shown as text, never run as part of the page | Checked by hand in Chromium with a hostile title |
 
 ## What the AI provider sees
 

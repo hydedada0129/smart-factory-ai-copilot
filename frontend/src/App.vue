@@ -6,6 +6,7 @@ import { useSession } from './composables/useSession'
 import { toApiError } from './api/http'
 import { factoryTimeZone, words } from './format'
 import AlarmsPage from './pages/AlarmsPage.vue'
+import AskPage from './pages/AskPage.vue'
 import AuditPage from './pages/AuditPage.vue'
 import DashboardPage from './pages/DashboardPage.vue'
 import EquipmentDetailPage from './pages/EquipmentDetailPage.vue'
@@ -24,6 +25,7 @@ onMounted(restore)
 
 const links = computed(() => [
   { page: 'dashboard', label: 'Dashboard' },
+  { page: 'ask', label: 'Ask' },
   { page: 'equipment', label: 'Equipment' },
   { page: 'alarms', label: 'Alarms' },
   { page: 'lots', label: 'Lots' },
@@ -66,6 +68,7 @@ async function leave() {
         <p v-if="logoutError" class="notice error" role="alert">{{ logoutError }}</p>
         <p v-if="!allowed" class="notice">This page does not exist or is not available to you. <a href="#/dashboard">Go to the dashboard</a></p>
         <DashboardPage v-else-if="route.page === 'dashboard'" />
+        <AskPage v-else-if="route.page === 'ask'" />
         <EquipmentDetailPage v-else-if="route.page === 'equipment' && route.param" :id="id" :key="id" />
         <EquipmentPage v-else-if="route.page === 'equipment'" />
         <AlarmsPage v-else-if="route.page === 'alarms'" />

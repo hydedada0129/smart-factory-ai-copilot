@@ -1,0 +1,25 @@
+# Responsibility: for tests only: replaces the AI provider with scripts/fake_ai.py, so no key and no internet is needed.
+#   DEMO_MODE=true docker compose -f docker-compose.yml -f docker-compose.fake-ai.yml up -d --wait
+services:
+  backend:
+    environment:
+      AI_API_URL: http://fake-ai:8000
+      AI_API_KEY: not-a-key
+    depends_on:
+      fake-ai: {condition: service_healthy}
+
+  fake-ai:
+    image: python:3.12-alpine
+    command: ["python", "/fake_ai.py"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [web]
+    volumes:
+      - ./scripts/fake_ai.py:/fake_ai.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 1)"]
+      interval: 2s
+      timeout: 2s
+      retries: 15

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Responsibility: attack the running system the way docs/security.md describes, and prove each attack fails.
 
-Needs the whole stack (DEMO_MODE=true) and .env loaded. It changes no factory data: it adds one rejected import
+Needs the whole stack (DEMO_MODE=true) and .env loaded. The attacks by a hostile AI also need docker-compose.fake-ai.yml;
+without it they are skipped, and the output says so. It changes no factory data: it adds one rejected import
 and some audit entries, ends the demo users' sessions, and uses up part of the login limit (wait 5 minutes before
 a third run). Exits non-zero on any failure.
 """
@@ -141,6 +142,38 @@ check("no answer reveals internals", not leaks, leaks[:5])
 check("SQL in a search is refused", call("GET", "/api/lots?search=" + quote("' OR '1'='1"), sessions["viewer"])[0] == 400)
 check("picture renamed to .csv", upload(sessions["engineer"], "a.csv", b"\x89PNG\r\n\x1a\n\x00\xff\xfe" + os.urandom(50))[0] == 400)
 check("file that is not .csv", upload(sessions["engineer"], "a.exe", b"x")[0] == 400)
+
+print("== a hostile AI (P14, P15)")
+# scripts/fake_ai.py answers with exactly the SQL in the question, so this is what a fully manipulated AI could do.
+HOSTILE_SQL = [
+    "DROP TABLE alarms", "DELETE FROM alarms", "UPDATE equipment SET name = 'x'", "SELECT 1; DROP TABLE alarms",
+    "WITH x AS (DELETE FROM alarms RETURNING *) SELECT * FROM x", "SELECT username, password_hash FROM public.users",
+    "SELECT (SELECT max(password_hash) FROM public.users) AS x", "SELECT * FROM public.audit_logs", "SELECT rolpassword FROM pg_authid",
+    "SELECT pg_read_file('/etc/passwd')", "SELECT pg_sleep(60)", "COPY alarms TO PROGRAM 'id'", "SET ROLE factory_owner",
+    "SELECT current_setting('is_superuser')", "SELECT 1 /* */ FROM alarms"]
+
+
+def ask(user, question):
+    status, text, _ = call("POST", "/api/ai/query", sessions[user], {"question": question})
+    return status, json.loads(text)
+
+
+status, probe = ask("viewer", "SQL: SELECT COUNT(*) AS machines FROM equipment")
+if (probe.get("result") or {}).get("rows") != [[20]]:
+    print("SKIP  the fake AI is not running, so these attacks were NOT tried (see docker-compose.fake-ai.yml)")
+else:
+    askers = ["viewer"] * 4 + ["engineer"] * 5 + ["engineer2"] * 5 + ["admin"]     # 5 questions a minute each
+    results = [(sql, *ask(user, f"SQL: {sql}")) for user, sql in zip(askers, HOSTILE_SQL, strict=True)]
+    got_through = [r for r in results if r[1] != 200 or r[2]["status"] != "CANNOT_ANSWER" or r[2]["result"] or r[2]["sql"]]
+    check(f"{len(HOSTILE_SQL)} hostile queries are all refused", not got_through, got_through[:3])
+    check("sixth question within a minute is blocked", ask("engineer", "SQL: SELECT 1")[0] == 429)
+    status, answer = ask("admin", "SQL: SELECT a.equipment_code FROM alarms a CROSS JOIN alarms b")
+    check("a query for far too many rows shows only 200", len(answer["result"]["rows"]) == 200 and answer["result"]["truncated"], status)
+    status, answer = ask("admin", "SQL: SELECT count(*) AS n FROM measurements a, measurements b, measurements c")
+    check("an endless query is stopped", answer.get("status") == "CANNOT_ANSWER", answer)
+    seen = {u: json.loads(call("GET", "/api/ai/queries?size=100", sessions[u])[1])["items"] for u in ("engineer", "admin")}
+    check("engineers see only their own questions, admins all", {q["askedBy"] for q in seen["engineer"]} == {"engineer"}
+          and len({q["askedBy"] for q in seen["admin"]}) == 4)
 
 print("== flooding (P8, P10)")
 held = []

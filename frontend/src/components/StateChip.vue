@@ -10,6 +10,7 @@ const LOOKS: Record<string, [tone: string, symbol: string]> = {
   RAISED: ['critical', '!'], ACKNOWLEDGED: ['warning', '◐'], CLEARED: ['good', '✓'],
   CRITICAL: ['critical', '▲'], WARNING: ['warning', '△'],
   COMPLETED: ['good', '✓'], COMPLETED_WITH_REJECTIONS: ['warning', '!'], FAILED: ['critical', '✕'], PROCESSING: ['neutral', '…'],
+  ANSWERED: ['good', '✓'], NOT_ANSWERABLE: ['neutral', '?'], REFUSED: ['warning', '⊘'],
   SUCCESS: ['good', '✓'], DENIED: ['warning', '⊘'],
 }
 const look = computed(() => LOOKS[props.value ?? ''] ?? ['neutral', '?'])

@@ -1,10 +1,14 @@
 # Smart Factory AI Copilot
 
 A web app for factory engineers: which machines have problems, how those problems affected production, and who dealt
-with them. The next phase lets engineers ask such questions in plain language.
+with them. Engineers can ask in plain language; AI turns the question into a safe database query.
 
-![Dashboard: machine status, daily yield, alarm causes and the machines with the most alarms](docs/images/dashboard.png)
+![Ask: a question in plain language, its answer as chart and table, and the SQL behind it](docs/images/ask.png)
 
+
+
+
+- **Ask** in English or Chinese: "Which machine had the most anomalies yesterday?" gives an answer, a chart and the SQL
 - **Monitor** 20 machines: status, temperature and vibration against their limits
 - **Work through alarms**: acknowledge, then clear with a note; two people can never handle the same alarm twice
 - **Trace a lot** through every machine, with the alarms that were active while it ran
@@ -13,10 +17,7 @@ with them. The next phase lets engineers ask such questions in plain language.
 
 **All data is simulated**, and the link between machine faults and lower yield is built into it on purpose.
 
-| | |
-|---|---|
-| Works today | Everything above |
-| Next, in progress | [Questions in plain language](#next-phase-questions-in-plain-language), then an MCP server |
+![Dashboard: machine status, daily yield, alarm causes and the machines with the most alarms](docs/images/dashboard.png)
 
 Built from [SemiInsight](https://github.com/hydedada0129/semi-insight), a wafer yield dashboard. The first commit is its
 unmodified copy, so the history shows what changed.
@@ -32,6 +33,10 @@ DEMO_MODE=true docker compose up -d --build --wait   # builds and starts everyth
 
 Open <http://localhost:5173> and log in as `admin`, `engineer`, `engineer2` or `viewer`; the passwords are in your
 `.env`. Without `DEMO_MODE=true` nobody can log in.
+
+Questions need a free key from [Google AI Studio](https://aistudio.google.com/apikey): put it in `.env` as `AI_API_KEY` and
+run the second command again. Everything else works without it. On the free tier Google may use what you ask, so ask
+nothing confidential.
 
 The demo data covers the 30 days before the first start. To make "yesterday" current again, reload it (this
 deletes everything in both databases):
@@ -54,7 +59,7 @@ Prove the setup:
 scripts/check-db.sh           # constraints and account permissions, on freshly loaded data
 scripts/check-containers.sh   # no root, no writable files, separated networks, no faked addresses
 set -a; . ./.env; set +a
-scripts/check_security.py     # attacks the running app: roles, other people's data, forged sessions, flooding
+scripts/check_security.py     # attacks the running app: roles, other people's data, forged sessions, flooding, hostile AI
 ```
 
 ## Architecture
@@ -66,10 +71,12 @@ flowchart LR
     A -->|check CSV rows| D["Cleaning service<br/>Python, pandas"]
     A -->|factory data, users, audit log| P[(PostgreSQL)]
     A -->|original files, import steps| M[(MongoDB)]
+    A -->|"question, never data"| G["Gemini<br/>(outside)"]
 ```
 
 - **The backend is the only part that touches a database.** It is split into controller (HTTP), service (rules) and
-  repository (SQL) for each topic: `equipment`, `measurement`, `alarm`, `lot`, `dashboard`, `imports`, `auth`, `audit`.
+  repository (SQL) for each topic: `equipment`, `measurement`, `alarm`, `lot`, `dashboard`, `imports`, `ai`, `auth`,
+  `audit`.
 - **The cleaning service only judges text.** It gets a CSV file and returns good and bad rows. It has no database access
   and no way to the internet.
 - **The web page has no charting or routing library**; its charts are plain SVG.
@@ -95,6 +102,7 @@ the role is checked → one SQL query answers. Days are always factory days (Asi
 | `production_lots`, `lot_equipment_runs` | One lot; one lot on one machine, with units produced and passed |
 | `import_batches`, `import_rejections` | One uploaded file; one refused row |
 | `users`, `audit_logs` | One account; one action, which can never be edited |
+| `ai_queries` | One question with its query and outcome, never the result |
 
 ## What each API is for
 
@@ -107,10 +115,38 @@ the role is checked → one SQL query answers. Days are always factory days (Asi
 | `GET /api/dashboard/yield-trend` | How good was production each day? |
 | `GET /api/lots`, `/api/lots/{code}/trace` | Where was this lot, and what went wrong there? |
 | `POST /api/imports`, `GET /api/imports` | Take in this file; what became of it? |
+| `POST /api/ai/query`, `GET /api/ai/queries` | Any question in plain language; what was asked before? |
 | `GET /api/audit-logs` | Who did what? (admins) |
 | `/api/auth/…`, `GET /api/health` | Login and logout; is the system up? |
 
 Parameters, answers, roles and error codes: [docs/api-contract.md](docs/api-contract.md).
+
+## How questions are answered
+
+```mermaid
+flowchart LR
+    Q["Which machine had the<br/>most anomalies yesterday?"] --> A[Backend]
+    A -->|question + table descriptions| G[Gemini Flash-Lite]
+    G -->|proposed SQL + chart type| V{Checks}
+    V -->|refused: one more try| G
+    V -->|allowed| R[(Read-only account)]
+    R --> C[Answer, chart and the SQL used]
+```
+
+The AI only proposes a query. It never gets access to the database and never sees factory data. Two independent layers
+protect the data:
+
+1. **Checks in the backend:** exactly one `SELECT` on five views of the factory data. Everything not explicitly allowed is
+   refused. A row limit and a time limit are added.
+2. **A separate database account** that can only read those five views, so a mistake in the first layer still cannot
+   change anything or reveal accounts, notes or the audit log.
+
+**How good is it?** In the latest run, Gemini answered 30 of 30 test questions correctly, three of them in Chinese and four
+that it had to decline. They are clear questions written by the author of the instructions, so expect less from vague
+ones. That is why every answer shows its SQL. Method, proof and limits: [docs/ai-safety.md](docs/ai-safety.md).
+
+Each user can ask 5 questions a minute and 50 a day. The provider is a setting (`AI_API_URL`, `AI_MODEL`): others with an
+OpenAI-compatible address should work, but only Gemini is tested.
 
 ## Decisions worth knowing
 
@@ -164,34 +200,18 @@ cd frontend && npm ci && npm run dev
 With backend and cleaning service running, `scripts/smoke_import.py` checks the whole import path. It adds a little
 demo data.
 
-## Next phase: questions in plain language
+### Test without an AI key
 
-**In progress.** The API works: Gemini answered 30 of 30 test questions correctly in the latest run
-([how that was measured](docs/ai-safety.md#how-often-is-it-right)). The page is not built yet.
+`docker-compose.fake-ai.yml` replaces Gemini with a stand-in that proposes exactly the SQL in the question. With it,
+`scripts/check_security.py` also attacks the app the way a fully manipulated AI could:
 
-```mermaid
-flowchart LR
-    Q["Which machine had the<br/>most alarms yesterday?"] --> A[Backend]
-    A -->|question + table descriptions| G[Gemini Flash-Lite]
-    G -->|proposed SQL + chart type| V{Checks}
-    V -->|refused| X[Explain why]
-    V -->|allowed| R[(Read-only account)]
-    R --> C[Answer, chart and the SQL used]
+```bash
+DEMO_MODE=true docker compose -f docker-compose.yml -f docker-compose.fake-ai.yml up -d --build --wait
 ```
 
-The model only proposes a query; it never gets access to the database. Two independent layers protect the data:
+`scripts/score_ai.py` scores the real AI. It takes about two minutes and 30 of the free questions.
 
-1. **Checks in the backend:** exactly one `SELECT` on five views of the factory data. Everything not explicitly allowed is
-   refused. A row limit and a time limit are added.
-2. **A separate database account** that can only read those five views, so a mistake in the first layer still cannot
-   change anything or reveal accounts, notes or the audit log.
+## Next
 
-Details and proof: [docs/ai-safety.md](docs/ai-safety.md).
-
-Every answer comes with its SQL, each user has a quota, and only table descriptions and the question go to the model.
-A free key goes into `.env` as `AI_API_KEY`; without one, everything else still works. The provider is a setting
-(`AI_API_URL`, `AI_MODEL`): others with an OpenAI-compatible address should work, but only Gemini is tested.
-The existing APIs provide known answers to test against: `alarm-pareto` already answers the question above.
-
-The **MCP server** comes after that. It will call the backend's API like any other client, so the same roles and checks
-apply.
+An **MCP server**, so that AI assistants can use the same questions and data. It will call the backend's API like any other
+client, so the same roles and checks apply. It is not built yet.
