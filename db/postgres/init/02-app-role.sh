@@ -13,7 +13,8 @@ GRANT USAGE ON SCHEMA public TO :"app_user";
 
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO :"app_user";
 GRANT INSERT ON import_batches, import_rejections, equipment_events, equipment_status_history,
-                alarms, measurements, production_lots, lot_equipment_runs, audit_logs, ai_queries TO :"app_user";
+                alarms, measurements, production_lots, lot_equipment_runs, audit_logs, ai_queries,
+                documents, document_chunks TO :"app_user";
 GRANT UPDATE ON import_batches, alarms TO :"app_user";
 GRANT UPDATE (password_hash, token_version) ON users TO :"app_user";
 SQL

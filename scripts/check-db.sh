@@ -69,6 +69,19 @@ refused "final import status without a finish time" "import_batches_finished_whe
 refused "more units passed than produced" "check constraint" "$(owner "BEGIN;
   UPDATE lot_equipment_runs SET units_passed = units_total + 1 WHERE id = 1")"
 
+# $1 = number of the paragraph, $2 = how many numbers its vector has
+add_chunk() { owner "BEGIN;
+  INSERT INTO documents (id, file_name, file_sha256, chunk_count, uploaded_by) VALUES (900001, 'x.md', repeat('a', 64), 1, 1);
+  INSERT INTO document_chunks (document_id, chunk_index, content, embedding)
+    SELECT 900001, n, 'x', array_fill(1, ARRAY[$2])::vector FROM unnest(ARRAY[$1]) n;
+  SELECT 'stored'; ROLLBACK" | grep -E 'stored|ERROR'; }
+equals "document with two paragraphs" stored "$(add_chunk 1,2 768)"
+refused "same paragraph number twice" "document_chunks_document_id_chunk_index_key" "$(add_chunk 1,1 768)"
+refused "vector of the wrong size" "expected 768 dimensions" "$(add_chunk 1 767)"
+refused "same document twice" "documents_file_sha256_key" "$(owner "BEGIN;
+  INSERT INTO documents (file_name, file_sha256, chunk_count, uploaded_by)
+  SELECT 'x.md', repeat('a', 64), 1, 1 FROM generate_series(1, 2)")"
+
 echo "== two users upload the same file at the same time"
 SHA="$(printf '%064d' 42)"
 start_import() { # user id, seconds the transaction stays open
@@ -95,6 +108,8 @@ refused "cannot delete audit_logs" "permission denied" "$(app 'DELETE FROM audit
 refused "cannot truncate audit_logs" "permission denied" "$(app 'TRUNCATE audit_logs')"
 refused "cannot edit the question history" "permission denied" "$(app "UPDATE ai_queries SET question = 'x'")"
 refused "cannot delete the question history" "permission denied" "$(app 'DELETE FROM ai_queries')"
+refused "cannot edit a document" "permission denied" "$(app "UPDATE document_chunks SET content = 'x'")"
+refused "cannot delete a document" "permission denied" "$(app 'DELETE FROM documents')"
 equals "is not a superuser" f "$(app 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user')"
 
 echo "== AI PostgreSQL account"
@@ -109,6 +124,7 @@ equals "columns about people, notes or imports" 0 "$(owner "SELECT count(*) FROM
   WHERE table_schema = 'ai' AND column_name ~ '(user|_by|note|import|password)'")"
 refused "cannot read accounts" "permission denied" "$(ai 'SELECT * FROM public.users')"
 refused "cannot read the audit log" "permission denied" "$(ai 'SELECT * FROM public.audit_logs')"
+refused "cannot read documents" "permission denied" "$(ai 'SELECT * FROM public.document_chunks')"
 refused "cannot write, even after switching read-only off" "permission denied" "$(ai "SET transaction_read_only = off;
   DELETE FROM public.alarms")"
 refused "cannot create a temporary table" "permission denied" "$(ai "SET transaction_read_only = off;

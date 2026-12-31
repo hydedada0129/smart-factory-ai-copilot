@@ -63,7 +63,7 @@ Last checked on 2026-12-30 against the running containers. "Proof" names the che
 | Web page (npm), cleaning service and MCP server (Python) | 0 | |
 | System packages in the three app images | 0 | Rebuild regularly: `docker compose build --pull --no-cache` |
 | Spring (Java) | 9 advisories of any severity | No open-source fix on 3.5. Eight need a feature we do not use, which a test enforces. The ninth, CVE-2026-59276 (moderate), is about comparing secrets in measurable time: passwords use BCrypt and session tokens an HMAC check, neither of which it affects. Spring Boot 4.0.11 has none of the nine; that upgrade was tried early on, on the branch `later/spring-boot-4` |
-| `postgres:16-alpine` | 33 | 30 in `gosu`, which runs once at start to drop root rights and never touches network data; 3 in BusyBox tools |
+| `pgvector/pgvector:pg16` | 124 | 30 in `gosu`, which runs once at start to drop root rights and never touches network data; 94 in Debian packages, all "high" and without a fix yet. Most are tools the database does not use, but `libxml2` and the Kerberos libraries belong to PostgreSQL itself: the AI's queries cannot use XML functions, and Kerberos login is off. Not examined one by one. The Alpine image used before had 33 but no vector extension |
 | `mongo:7` | 89 | 30 in `gosu`, 56 in backup and import tools we never run, 3 in the shell used by the health check |
 
 The database findings are in helper programs of the official images and can only be fixed there. The scanner does
