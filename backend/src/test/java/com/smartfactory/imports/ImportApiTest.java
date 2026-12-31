@@ -161,14 +161,6 @@ class ImportApiTest {
         assertError(upload("engineer", "a.csv", content), 400, "INVALID_ENCODING");
     }
 
-    @Test
-    void fileNamesCannotContainAPath() {
-        assertThat(ImportController.displayName("../../etc/x.csv")).isEqualTo("x.csv");
-        assertThat(ImportController.displayName("C:\\temp\\x.csv")).isEqualTo("x.csv");
-        assertThat(ImportController.displayName("a\0b\n.csv")).isEqualTo("a_b_.csv");
-        assertThat(ImportController.displayName("x".repeat(400) + ".csv")).hasSize(255).endsWith(".csv");
-    }
-
     /** The second upload arrives while the first is still being checked. */
     @Test
     void theSameFileAtTheSameTimeIsProcessedOnce() throws Exception {

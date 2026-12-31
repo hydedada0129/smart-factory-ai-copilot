@@ -52,6 +52,7 @@ smartfactory:
       url: ${AI_API_URL:https://generativelanguage.googleapis.com/v1beta/openai}
       name: ${AI_MODEL:gemini-3.5-flash-lite}
       api-key: ${AI_API_KEY:}             # empty: questions are switched off, everything else works
+      embedding-name: ${AI_EMBEDDING_MODEL:gemini-embedding-2}   # must be able to give 768 numbers per text
       timeout: 25s                        # two attempts must fit into the web server's 75 s
   # Internal Python ETL service. Only the backend calls it.
   data-service-url: ${DATA_SERVICE_URL:http://localhost:8000}

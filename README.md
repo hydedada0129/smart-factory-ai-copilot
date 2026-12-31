@@ -9,6 +9,7 @@ with them. Engineers can ask in plain language; AI turns the question into a saf
 
 
 - **Ask** in English or Chinese: "Which machine had the most anomalies yesterday?" gives an answer, a chart and the SQL
+- **Ask the manuals:** answers from imported maintenance documents, with the sections they come from (API only, no page yet)
 - **Connect an AI assistant** such as Claude through an MCP server, for questions that need several steps
 - **Monitor** 20 machines: status, temperature and vibration against their limits
 - **Work through alarms**: acknowledge, then clear with a note; two people can never handle the same alarm twice
@@ -73,13 +74,13 @@ flowchart LR
     A -->|check CSV rows| D["Cleaning service<br/>Python, pandas"]
     A -->|factory data, users, audit log| P[(PostgreSQL)]
     A -->|original files, import steps| M[(MongoDB)]
-    A -->|"question, never data"| G["Gemini<br/>(outside)"]
+    A -->|"Ask: question, never factory data<br/>Manuals: question + excerpts"| G["Gemini<br/>(outside)"]
     H["AI assistant"] --> S["MCP server<br/>Python, read-only"] -->|/api as viewer| W
 ```
 
 - **The backend is the only part that touches a database.** It is split into controller (HTTP), service (rules) and
-  repository (SQL) for each topic: `equipment`, `measurement`, `alarm`, `lot`, `dashboard`, `imports`, `ai`, `auth`,
-  `audit`.
+  repository (SQL) for each topic: `equipment`, `measurement`, `alarm`, `lot`, `dashboard`, `imports`, `ai`, `rag`,
+  `auth`, `audit`.
 - **The cleaning service only judges text.** It gets a CSV file and returns good and bad rows. It has no database access
   and no way to the internet.
 - **The web page has no charting or routing library**; its charts are plain SVG.
@@ -106,6 +107,7 @@ the role is checked → one SQL query answers. Days are always factory days (Asi
 | `import_batches`, `import_rejections` | One uploaded file; one refused row |
 | `users`, `audit_logs` | One account; one action, which can never be edited |
 | `ai_queries` | One question with its query and outcome, never the result |
+| `documents`, `document_chunks` | One manual; one section of it with its vector |
 
 ## What each API is for
 
@@ -119,6 +121,8 @@ the role is checked → one SQL query answers. Days are always factory days (Asi
 | `GET /api/lots`, `/api/lots/{code}/trace` | Where was this lot, and what went wrong there? |
 | `POST /api/imports`, `GET /api/imports` | Take in this file; what became of it? |
 | `POST /api/ai/query`, `GET /api/ai/queries` | Any question in plain language; what was asked before? |
+| `POST /api/rag/documents` | Take in this manual (admins) |
+| `POST /api/rag/ask` | What do the manuals say about this, and where? |
 | `GET /api/audit-logs` | Who did what? (admins) |
 | `/api/auth/…`, `GET /api/health` | Login and logout; is the system up? |
 
@@ -154,6 +158,58 @@ ones. That is why every answer shows its SQL. Method, proof and limits: [docs/ai
 
 Each user can ask 5 questions a minute and 50 a day. The provider is a setting (`AI_API_URL`, `AI_MODEL`): others with an
 OpenAI-compatible address should work, but only Gemini is tested.
+
+## Questions about manuals (RAG)
+
+The Ask page answers from the database. Repair instructions are not in it, so this feature searches imported manuals and
+answers only from what it finds.
+
+```mermaid
+flowchart LR
+    subgraph Import, admins only
+    F[".md or .txt file"] --> C["Cut into sections<br/>~500 tokens, 50 overlap"] --> E1[Gemini embedding] --> V[(PostgreSQL<br/>pgvector)]
+    end
+    subgraph Ask, every role
+    Q[Question] --> E2[Gemini embedding] --> N["5 closest<br/>sections"] --> G[Gemini Flash-Lite] --> K{"Every source<br/>was found?"}
+    K -->|yes| A[Answer + document and section]
+    K -->|no| X["文件中沒有相關資訊"]
+    end
+    V --> N
+```
+
+- **Vectors** turn "is this text about the same thing?" into a distance, so a Chinese question finds an English manual.
+  They live in the same PostgreSQL as everything else; no extra service is needed.
+- **Nothing is made up on purpose:** if the sections do not contain the answer, or the AI names a source that was not
+  found, the answer is always 文件中沒有相關資訊 ("the documents contain no information about this").
+- **Manuals are not trusted.** They are sent as data, apart from the instructions, and the AI has no tools or database
+  access here. Hidden characters are removed on import.
+- **Every import and question is in the audit log**, including failed ones.
+
+Try it with the fictional CVD manual in `data/sample/manuals`. The app must be running with an `AI_API_KEY`:
+
+```bash
+set -a; . ./.env; set +a
+scripts/rag.py import data/sample/manuals/cvd-chamber-maintenance.md
+scripts/rag.py ask "How often must the vacuum pump oil be changed?"
+```
+
+```
+Every 90 days, or as soon as the oil is dark or milky.
+  - cvd-chamber-maintenance.md, section 4
+  - cvd-chamber-maintenance.md, section 2
+```
+
+`scripts/rag.py check` asks 8 questions with known answers, three of them not in the manual. Gemini got 8 of 8 right in the
+one run made; that is a small test, not a measure of quality.
+
+**Limits**
+
+- **Excerpts of the manuals go to Gemini**, and on the free tier Google may use them. Import only documents that may leave
+  the company; here that means simulated ones.
+- At most 5 MB and 80 sections per file (about 140 KB of English), because the free tier embeds 100 texts a minute.
+- 5 questions a minute and 50 a day per user, 100 a day for everybody, separate from the Ask page.
+- The source check proves that a section exists, not that the answer is right: read the section when it matters.
+- No PDF, no page in the app, and no way to list or remove documents yet.
 
 ## Use it from an AI assistant (MCP)
 

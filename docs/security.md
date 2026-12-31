@@ -50,6 +50,11 @@ Last checked on 2026-12-30 against the running containers. "Proof" names the che
 | P17 | The MCP server leaks its password | High | Read from `.env`, sent only to this computer or over HTTPS, redirects are not followed | X: no secret in any answer or log. T: `mcp-server/tests` | Covered |
 | P18 | The assistant's provider receives factory data | Medium | Cannot be avoided: it has to read the results. Said clearly in the README | – | Accepted for simulated data |
 
+| P19 | Text in a manual gives the AI orders | High | Sent as data inside one JSON object, apart from the instructions; no tools, no database access; sources are checked; only admins import | T: `RagServiceTest`. M: a manual with three hostile orders, real Gemini: 5 questions, none obeyed | Covered; a manipulated manual can still contain wrong facts |
+| P20 | Hostile document file | Medium | 5 MB, `.txt`/`.md`, valid UTF-8 without control characters, 80 sections, name without folders | S, T: `RagApiTest` | Covered |
+| P21 | The AI makes up an answer | High | Only found sections as sources, otherwise a fixed sentence | T: `RagServiceTest`. M: `scripts/rag.py check`, 8 of 8 | Covered; the text itself is not verified |
+| P22 | The AI provider receives manual excerpts | Medium | Cannot be avoided. Said clearly in the README | – | Accepted for simulated documents |
+
 ## Found during this last review
 
 | Problem | Severity | Fix | Proof |
@@ -66,7 +71,7 @@ Last checked on 2026-12-30 against the running containers. "Proof" names the che
 | `pgvector/pgvector:pg16` | 124 | 30 in `gosu`, which runs once at start to drop root rights and never touches network data; 94 in Debian packages, all "high" and without a fix yet. Most are tools the database does not use, but `libxml2` and the Kerberos libraries belong to PostgreSQL itself: the AI's queries cannot use XML functions, and Kerberos login is off. Not examined one by one. The Alpine image used before had 33 but no vector extension |
 | `mongo:7` | 89 | 30 in `gosu`, 56 in backup and import tools we never run, 3 in the shell used by the health check |
 
-The database findings are in helper programs of the official images and can only be fixed there. The scanner does
+The database findings are, apart from the libraries named above, in helper programs, and can only be fixed in those images. The scanner does
 **not** recognise the PostgreSQL and MongoDB servers themselves, so their versions (16.16 and 7.0.50) are not covered
 by these numbers.
 
@@ -77,6 +82,7 @@ by these numbers.
 - **Docker hides local addresses.** All browsers on the same computer look like one address to the app, so they share
   the limit of 30 logins, and the audit log shows Docker's address for them.
 - **Uploaded originals are kept forever** in MongoDB. A logged-in engineer could fill the disk over time.
+- **Documents cannot be removed** through the app; the database owner has to do it.
 - **15 upload slots.** Someone with several addresses could occupy them; imports would then wait, everything else works.
 - **The databases' own containers** start as root and drop it themselves, as their official images do.
 

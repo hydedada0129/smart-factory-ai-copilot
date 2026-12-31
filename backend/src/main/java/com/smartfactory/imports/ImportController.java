@@ -24,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.smartfactory.auth.CurrentUser;
 import com.smartfactory.common.Page;
 import com.smartfactory.common.PageRequest;
+import com.smartfactory.common.UploadedName;
 import com.smartfactory.common.error.ApiException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,8 +32,6 @@ import jakarta.servlet.http.HttpServletRequest;
 @RestController
 @RequestMapping("/api/imports")
 public class ImportController {
-
-    private static final int MAX_FILE_NAME = 255;
 
     /** The usual error format plus the import's id. */
     public record FailedImport(int status, String error, String message, String path, long importId) {
@@ -48,7 +47,7 @@ public class ImportController {
     public ResponseEntity<ImportDetail> upload(@RequestParam ImportType type, @RequestParam MultipartFile file,
                                                @AuthenticationPrincipal CurrentUser user, HttpServletRequest request)
             throws IOException {
-        String name = displayName(file.getOriginalFilename());
+        String name = UploadedName.of(file);
         if (!name.toLowerCase(Locale.ROOT).endsWith(".csv")) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FILE_TYPE", "Only .csv files can be imported");
         }
@@ -75,15 +74,5 @@ public class ImportController {
     ResponseEntity<FailedImport> failed(ImportFailedException e, HttpServletRequest request) {
         return ResponseEntity.status(e.status()).body(new FailedImport(e.status().value(), e.code(), e.getMessage(),
                 request.getRequestURI(), e.importId()));
-    }
-
-    /** For display only: the file is never stored under this name. Drops folders and control characters. */
-    static String displayName(String original) {
-        if (original == null) {
-            return "";
-        }
-        String name = original.substring(Math.max(original.lastIndexOf('/'), original.lastIndexOf('\\')) + 1)
-                .replaceAll("\\p{C}", "_");
-        return name.length() <= MAX_FILE_NAME ? name : name.substring(name.length() - MAX_FILE_NAME);
     }
 }

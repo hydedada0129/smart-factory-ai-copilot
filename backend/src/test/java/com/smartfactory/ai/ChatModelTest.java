@@ -74,8 +74,8 @@ class ChatModelTest {
     private ChatModel model(String key) {
         // 17:00 UTC is already the next day in the factory.
         Clock clock = Clock.fixed(Instant.parse("2026-03-01T17:00:00Z"), ZoneOffset.UTC);
-        return new ChatModel("http://localhost:" + server.getAddress().getPort(), "test-model", key, Duration.ofMillis(700),
-                new AiPrompt(new FactoryCalendar(ZoneId.of("Asia/Taipei"), clock)), json);
+        return new ChatModel(new AiProvider("http://localhost:" + server.getAddress().getPort(), key, Duration.ofMillis(700), json),
+                "test-model", new AiPrompt(new FactoryCalendar(ZoneId.of("Asia/Taipei"), clock)));
     }
 
     private String completion(String content) {

@@ -46,7 +46,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
     ResponseEntity<ErrorResponse> handleMissingFile(Exception e, HttpServletRequest req) {
-        return build(HttpStatus.BAD_REQUEST, "MISSING_FILE", "A CSV file is required in the multipart field 'file'", req);
+        return build(HttpStatus.BAD_REQUEST, "MISSING_FILE", "A file is required in the multipart field 'file'", req);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

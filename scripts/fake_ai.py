@@ -7,14 +7,25 @@ Started by docker-compose.fake-ai.yml. Never use it for anything but tests.
     SQL: SELECT ...                           proposes this query
     BAR equipment_code alarms: SELECT ...     the same with a chart (LINE works too): label and value column
     anything else                             declines
+
+For questions about documents: "CITE 1,2: text" answers with that text and sources, anything else declines.
+Its vectors only count words, so texts that share words are close.
 """
 
 import json
 import re
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # The backend and the page must treat text from the AI as text.
 TITLE = "<img src=x onerror=alert(1)> Fake answer"
+
+
+def vector(text):
+    counts = [0.001] * 768
+    for word in re.findall(r"\w+", text.lower()):
+        counts[zlib.crc32(word.encode()) % 768] += 1
+    return counts
 
 
 class FakeAi(BaseHTTPRequestHandler):
@@ -31,6 +42,13 @@ class FakeAi(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.read_body())
+        if self.path.endswith("/embeddings"):
+            return self.reply({"data": [{"embedding": vector(text)} for text in request["input"]]})
+        if request["response_format"]["json_schema"]["name"] == "document_answer":
+            question = json.loads(request["messages"][-1]["content"])["question"]
+            order = re.fullmatch(r"CITE ([\d,]+): (.+)", question)
+            return self.answer({"answered": bool(order), "answer": order[2] if order else "",
+                                "sources": [int(n) for n in order[1].split(",")] if order else []})
         question = next(m["content"] for m in request["messages"] if m["role"] == "user").removeprefix("Question: ")
         order = re.fullmatch(r"(SQL|BAR|LINE)(?: (\w+) (\w+))?: (.+)", question)
         if order:
@@ -39,7 +57,13 @@ class FakeAi(BaseHTTPRequestHandler):
                         "chart_label": label, "chart_value": value, "reason": None}
         else:
             proposal = {"can_answer": False, "reason": "<b>The fake AI</b> only repeats SQL"}
-        body = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(proposal)}}]}).encode()
+        self.answer(proposal)
+
+    def answer(self, content):
+        self.reply({"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(content)}}]})
+
+    def reply(self, answer):
+        body = json.dumps(answer).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))

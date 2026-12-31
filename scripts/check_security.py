@@ -56,11 +56,11 @@ def login(user):
     return cookie.split(";")[0], cookie, body
 
 
-def upload(session, name, content, kind="MEASUREMENTS"):
+def upload(session, name, content, kind="MEASUREMENTS", path="/api/imports"):
     b = uuid.uuid4().hex
     body = (f'--{b}\r\nContent-Disposition: form-data; name="type"\r\n\r\n{kind}\r\n--{b}\r\nContent-Disposition: form-data; '
             f'name="file"; filename="{name}"\r\nContent-Type: text/csv\r\n\r\n').encode() + content + f"\r\n--{b}--\r\n".encode()
-    status, text, _ = call("POST", "/api/imports", session, body, {"Content-Type": f"multipart/form-data; boundary={b}"})
+    status, text, _ = call("POST", path, session, body, {"Content-Type": f"multipart/form-data; boundary={b}"})
     return status, json.loads(text)
 
 
@@ -74,7 +74,7 @@ RULES = [("GET", p, EVERYONE, 200) for p in (
     "/api/auth/me", "/api/equipment", "/api/equipment/1/status-history", "/api/equipment/1/measurements", "/api/alarms",
     "/api/dashboard/alarm-pareto", "/api/dashboard/yield-trend", "/api/lots", "/api/lots/LOT-0001/trace",
     "/api/ai/queries")] + [
-    ("POST", "/api/ai/query", EVERYONE, 400),
+    ("POST", "/api/ai/query", EVERYONE, 400), ("POST", "/api/rag/ask", EVERYONE, 400), ("POST", "/api/rag/documents", ADMIN, 415),
     ("POST", "/api/alarms/999999999/acknowledge", STAFF, 404), ("POST", "/api/alarms/999999999/clear", STAFF, 404),
     ("POST", "/api/imports", STAFF, 415), ("GET", "/api/imports", STAFF, 200), ("GET", "/api/imports/999999999", STAFF, 404),
     ("GET", "/api/audit-logs", ADMIN, 200), ("GET", "/api/not-an-endpoint", set(), 0)]
@@ -174,6 +174,16 @@ else:
     seen = {u: json.loads(call("GET", "/api/ai/queries?size=100", sessions[u])[1])["items"] for u in ("engineer", "admin")}
     check("engineers see only their own questions, admins all", {q["askedBy"] for q in seen["engineer"]} == {"engineer"}
           and len({q["askedBy"] for q in seen["admin"]}) == 4)
+
+print("== documents (P19, P20)")
+DOCS = "/api/rag/documents"
+bad = {"not .txt or .md": ("a.pdf", b"x"), "name ends in .md.exe": ("a.md.exe", b"x"), "binary content": ("a.md", b"\x89PNG\x00\xff"),
+       "NUL character": ("a.txt", b"a\x00b"), "no text": ("a.txt", b" \n ")}
+for name, (file, content) in bad.items():
+    check(f"document refused: {name}", upload(sessions["admin"], file, content, path=DOCS)[0] == 400)
+check("document over 5 MB", upload(sessions["admin"], "a.md", b"a" * (5 * 1024 * 1024 + 1), path=DOCS)[0] == 413)
+check("document with far too many sections", upload(sessions["admin"], "a.md", b"word " * 100_000, path=DOCS)[1]["error"] == "DOCUMENT_TOO_LONG")
+check("only admins import documents", all(upload(sessions[r], "a.md", b"x", path=DOCS)[0] == 403 for r in ("viewer", "engineer")))
 
 print("== flooding (P8, P10)")
 held = []

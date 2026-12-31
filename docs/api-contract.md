@@ -29,6 +29,8 @@ Everything not listed here answers 401 without a session and
 | `GET /api/lots/{lotCode}/trace` | Any user | `{lot, runs}`: every machine in step order, with the alarms during that run |
 | `POST /api/ai/query` `{question}` | Any user | The answer (see Questions) |
 | `GET /api/ai/queries?page=0&size=20` | Any user (own), admin (all) | Page of questions with their query and outcome, newest first |
+| `POST /api/rag/documents` multipart `file` | Admin | 201 and `{id, fileName, chunkCount}` |
+| `POST /api/rag/ask` `{question}` | Any user | `{answered, answer, citations}` (see Documents) |
 | `POST /api/imports` multipart `type`, `file` | Engineer, admin | 201 and the finished import (below) |
 | `GET /api/imports?page=0&size=20` | Engineer (own), admin (all) | Page of imports, newest first |
 | `GET /api/imports/{id}` | Engineer (own), admin (all) | One import; 404 if it is not yours |
@@ -63,6 +65,18 @@ Everything not listed here answers 401 without a session and
 - The history keeps the question, query, outcome and duration, never the result. How the query is kept safe:
   [ai-safety.md](ai-safety.md).
 
+## Documents
+
+- `.txt` or `.md`, UTF-8, at most 5 MB and 80 sections. The same content can be imported once. Without a `AI_API_KEY` both
+  endpoints answer 503 `AI_NOT_CONFIGURED`.
+- A section has about 500 tokens and repeats the last 50 of the one before. Tokens are estimated: 4 characters each, or 1
+  for Chinese, Japanese and Korean.
+- `citations` is a list of `{documentId, document, chunk}`; `chunk` is the section's number in the document, from 1.
+- What the documents do not say gives `answered: false`, no citations and always the answer `文件中沒有相關資訊`.
+- `answer` comes from the AI: show it as plain text.
+- Audit actions: `RAG_IMPORT` and `RAG_ASK`, with the question but not the answer. `DENIED` means refused before any work, e.g.
+  by a limit (only the first refusal in a minute is written). A file over 5 MB is refused before it reaches this code and is not audited.
+
 ## Imports
 
 - `type` is `EQUIPMENT_EVENTS`, `MEASUREMENTS` or `LOT_RUNS`; see `data/sample` for one file of each.
@@ -92,7 +106,7 @@ Everything not listed here answers 401 without a session and
 | `INVALID_CREDENTIALS` | 401 | Any login failure; the reason is deliberately not given |
 | `INVALID_CSRF_TOKEN` | 403 | CSRF header missing or wrong |
 | `FORBIDDEN` | 403 | The role does not allow it (audited) |
-| `TOO_MANY_REQUESTS` | 429 | More than 5 login attempts per user and address, or 30 per address, in 5 minutes; more than 30 uploads per user in 5 minutes; more than 5 questions per user in a minute; see `Retry-After` |
+| `TOO_MANY_REQUESTS` | 429 | More than 5 login attempts per user and address, or 30 per address, in 5 minutes; more than 30 uploads per user in 5 minutes; more than 5 questions per user in a minute, counted separately for data and documents; see `Retry-After` |
 | `INVALID_BODY`, `INVALID_PAGE` | 400 | Malformed request |
 | `INVALID_DATE`, `INVALID_DATE_RANGE`, `DATE_RANGE_TOO_LONG` | 400 | Unreadable or absurd date, reversed range, more than 92 days |
 | `INVALID_PARAMETER` | 400 | Wrong type, e.g. a machine id that is not a number |
@@ -103,13 +117,14 @@ Everything not listed here answers 401 without a session and
 | `ALARM_NOT_ACKNOWLEDGED` | 409 | Clearing an alarm that is not `ACKNOWLEDGED` |
 | `ALARM_CONDITION_ACTIVE` | 409 | Clearing an alarm while the machine still reports the problem |
 | `INVALID_FILE_TYPE`, `MISSING_FILE`, `EMPTY_FILE`, `INVALID_ENCODING`, `INVALID_CSV`, `MISSING_COLUMNS`, `TOO_MANY_ROWS` | 400 | The file is unusable as a whole |
+| `DOCUMENT_TOO_LONG` | 400 | Document with more than 80 sections |
 | `NO_VALID_ROWS` | 400 | Every row was rejected |
 | `FILE_ALREADY_IMPORTED`, `IMPORT_IN_PROGRESS` | 409 | Same file as an earlier or running import |
 | `ANOTHER_IMPORT_RUNNING` | 409 | Your previous upload has not finished |
 | `FILE_TOO_LARGE` | 413 | File over 5 MB, or any other request over 64 KB |
 | `INVALID_QUESTION` | 400 | Empty, longer than 300 characters, or not plain text on one line |
 | `ANOTHER_QUESTION_RUNNING` | 409 | Your previous question has not been answered yet |
-| `AI_DAILY_LIMIT` | 429 | 50 questions per user, or 400 AI calls by everybody, in 24 hours |
+| `AI_DAILY_LIMIT` | 429 | 50 questions per user, or 400 AI calls by everybody, in 24 hours; for documents 50 per user and 100 by everybody |
 | `AI_NOT_CONFIGURED`, `AI_BUSY`, `AI_UNAVAILABLE`, `AI_NO_ANSWER`, `DATA_UNAVAILABLE` | 503 | No key; free limit used up; no connection; unusable answer; database not available |
 | `IMPORT_ERROR` | 500 | Unexpected failure; nothing was stored |
 | `CLEANING_UNAVAILABLE`, `IMPORTS_BUSY`, `BACKEND_UNAVAILABLE` | 503 | Try again later |
